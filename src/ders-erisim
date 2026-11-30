@@ -1,0 +1,1179 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Ders Erişim — Pardus ETAP 23 akıllı tahtalar için ders başlatıcı.
+
+- Tahta açılınca tam ekran gelir (her zaman üstte değildir).
+- Öğretmen dersine dokunur; o derse ait uygulamalar, klasörler ve Google çıkar.
+- Bir şey açılınca bu ekran kendini küçültür; görev çubuğundan geri gelir.
+- Ders programına göre şu anki dersi ve kalan dakikayı gösterir.
+- Okul saatinde 3 dakika dokunulmazsa Atatürk ekranı kayarak gelir.
+- Güncellemeleri uzaktaki adresten kendisi indirip kurar.
+"""
+import datetime
+import json
+import math
+import os
+import re
+import shlex
+import shutil
+import sys
+import threading
+import time
+import urllib.request
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("Pango", "1.0")
+from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib, Pango  # noqa: E402
+
+APP_ID = "tr.etap.DersErisim"
+SURUM = "1.1.1"
+PAYLASIM = "/usr/share/ders-erisim"
+BURASI = os.path.dirname(os.path.abspath(__file__))
+KULLANICI_KLASORU = os.path.join(GLib.get_user_config_dir(), "ders-erisim")
+KULLANICI_AYAR = os.path.join(KULLANICI_KLASORU, "ayarlar.json")
+GUNCELLEME_AYARI = ["/etc/ders-erisim/guncelleme.json",
+                    os.path.join(BURASI, "guncelleme.json")]
+GUNCELLEME_YARDIMCI = "/usr/lib/ders-erisim/guncelle"
+GOOGLE_URL = "https://www.google.com"
+BOSTA_SANIYE = 180            # 3 dk dokunulmazsa Atatürk ekranı
+SOZ_DEGISIM_SANIYE = 12
+OTOMATIK_KONTROL_SANIYE = 6 * 3600
+
+GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz",
+         "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
+
+CHROME_KIMLIKLERI = ["google-chrome.desktop", "com.google.Chrome.desktop",
+                     "chromium.desktop", "chromium-browser.desktop",
+                     "org.chromium.Chromium.desktop"]
+CHROME_KOMUTLARI = ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser"]
+
+ATATURK_SOZLERI = [
+    "Hayatta en hakiki mürşit ilimdir.",
+    "Öğretmenler! Yeni nesil sizin eseriniz olacaktır.",
+    "Yurtta sulh, cihanda sulh.",
+    "Egemenlik kayıtsız şartsız milletindir.",
+    "Ey Türk gençliği! Birinci vazifen, Türk istiklâlini, Türk Cumhuriyetini, "
+    "ilelebet muhafaza ve müdafaa etmektir.",
+    "Sanatsız kalan bir milletin hayat damarlarından biri kopmuş olur.",
+    "Benim naçiz vücudum elbet bir gün toprak olacaktır, fakat Türkiye "
+    "Cumhuriyeti ilelebet payidar kalacaktır.",
+    "Muhtaç olduğun kudret, damarlarındaki asil kanda mevcuttur.",
+    "Türk, öğün, çalış, güven.",
+    "Ne mutlu Türküm diyene!",
+]
+
+# 24x24 çizgi ikonlar (stroke rengi çalışma anında verilir)
+IKONLAR = {
+    "inkilap": '<path d="M3 21h18M5 21v-9M9.5 21v-9M14.5 21v-9M19 21v-9M2.5 9.5 12 4l9.5 5.5z"/>',
+    "gorsel": '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.8l-.4-.8c-.5-1 .2-2.4 1.4-2.4H17a4 4 0 0 0 4-4c0-5-4-9-9-9z"/>'
+              '<circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="8" r="1.2"/>',
+    "matematik": '<path d="M17.5 5H6.5l6.5 7-6.5 7h11"/>',
+    "fen": '<path d="M9 3h6M10 3v6.5L4.6 18.7A1.5 1.5 0 0 0 5.9 21h12.2a1.5 1.5 0 0 0 1.3-2.3L14 9.5V3M6.8 15h10.4"/>',
+    "din": '<path d="M14.5 3.5a8.5 8.5 0 1 0 6 13.8 7 7 0 0 1-6-13.8z"/>',
+    "turkce": '<path d="M2.5 5H8a4 4 0 0 1 4 4v11.5a3 3 0 0 0-3-3H2.5zM21.5 5H16a4 4 0 0 0-4 4v11.5a3 3 0 0 1 3-3h6.5z"/>',
+    "muzik": '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+    "ingilizce": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    "teknoloji": '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/>'
+                 '<path d="M9.5 2v4M14.5 2v4M9.5 18v4M14.5 18v4M2 9.5h4M2 14.5h4M18 9.5h4M18 14.5h4"/>',
+    "uygulama": '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>'
+                '<rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+    "klasor": '<path d="M3 7.5A2 2 0 0 1 5 5.5h4l2 2h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    "dosya": '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+    "web": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    "ekle": '<path d="M12 5v14M5 12h14"/>',
+    "takvim": '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    "yenile": '<path d="M20 11a8 8 0 0 0-14.6-4.4L4 8.5M4 4v4.5h4.5M4 13a8 8 0 0 0 14.6 4.4L20 15.5M20 20v-4.5h-4.5"/>',
+    "kapat": '<path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/>',
+    "geri": '<path d="M15 5l-7 7 7 7"/>',
+    "kalem": '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+    "ok": '<path d="M9 5l7 7-7 7"/>',
+}
+
+
+# ----------------------------------------------------------------- dosyalar
+def veri_dosyasi(ad):
+    for yol in (os.path.join(BURASI, ad), os.path.join(PAYLASIM, ad)):
+        if os.path.isfile(yol):
+            return yol
+    return None
+
+
+def veriyi_yukle():
+    yol = veri_dosyasi("dersler.json")
+    if not yol:
+        return {"dersler": []}
+    with open(yol, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def ayari_yukle():
+    ayar = {"eklenen": {}, "konumlar": {}, "gizlenen": {}}
+    try:
+        with open(KULLANICI_AYAR, encoding="utf-8") as f:
+            ayar.update(json.load(f))
+    except (OSError, ValueError):
+        pass
+    return ayar
+
+
+def ayari_kaydet(ayar):
+    os.makedirs(KULLANICI_KLASORU, exist_ok=True)
+    gecici = KULLANICI_AYAR + ".tmp"
+    with open(gecici, "w", encoding="utf-8") as f:
+        json.dump(ayar, f, ensure_ascii=False, indent=2)
+    os.replace(gecici, KULLANICI_AYAR)
+
+
+def guncelleme_adresi():
+    for yol in GUNCELLEME_AYARI:
+        try:
+            with open(yol, encoding="utf-8") as f:
+                return (json.load(f).get("adres") or "").strip()
+        except (OSError, ValueError):
+            continue
+    return ""
+
+
+def surum_dizisi(s):
+    return tuple(int(x) for x in re.findall(r"\d+", str(s)))
+
+
+# ----------------------------------------------------------------- görünüm
+def _rgb(renk):
+    renk = renk.lstrip("#")
+    return [int(renk[i:i + 2], 16) for i in (0, 2, 4)]
+
+
+def _karistir(renk, hedef, oran):
+    return "#%02x%02x%02x" % tuple(round(a + (b - a) * oran)
+                                   for a, b in zip(_rgb(renk), hedef))
+
+
+def olcek():
+    try:
+        return Gdk.Display.get_default().get_monitor(0).get_scale_factor()
+    except Exception:  # noqa: BLE001
+        return 1
+
+
+def svg_ikon(ad, renk, boyut):
+    govde = IKONLAR.get(ad, IKONLAR["uygulama"])
+    s = olcek()
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="%d" height="%d" '
+           'fill="none" stroke="%s" stroke-width="1.7" stroke-linecap="round" '
+           'stroke-linejoin="round">%s</svg>' % (boyut * s, boyut * s, renk, govde))
+    try:
+        akis = Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(svg.encode()))
+        pb = GdkPixbuf.Pixbuf.new_from_stream_at_scale(akis, boyut * s, boyut * s, True, None)
+        yuzey = Gdk.cairo_surface_create_from_pixbuf(pb, s, None)
+        return Gtk.Image.new_from_surface(yuzey)
+    except Exception:  # noqa: BLE001  (librsvg yoksa)
+        return etiket(ad[:1].upper(), "ikon-harf")
+
+
+def css_yukle(dersler):
+    css = """
+    window.ana {
+        background-color: #08080a;
+        background-image: linear-gradient(180deg, #0e0f13 0%, #08080a 60%, #060607 100%);
+    }
+    window.ana label { color: #f4f4f5; }
+    window.ana scrolledwindow, window.ana viewport, window.ana stack,
+    window.ana flowbox, window.ana flowboxchild, window.ana grid {
+        background-color: transparent; background-image: none; border: none;
+    }
+    window.ana flowboxchild { padding: 0; }
+
+    .saat { font-size: 76px; font-weight: 700; letter-spacing: -2px; }
+    .tarih { font-size: 19px; color: #a1a1aa; }
+    .selam { font-size: 38px; font-weight: 800; }
+    window.ana .altbaslik { font-size: 20px; color: #a1a1aa; }
+    .sayfa-baslik { font-size: 32px; font-weight: 800; }
+    window.ana .ipucu { font-size: 16px; color: #71717a; }
+    .ikon-harf { font-size: 30px; font-weight: 800; }
+
+    button.kart {
+        background-color: #131418; background-image: none;
+        border: 1px solid #23252c; border-radius: 18px;
+        padding: 16px 20px; box-shadow: none;
+        transition: background-color 120ms, border-color 120ms;
+    }
+    button.kart:hover { background-color: #191a20; border-color: #3a3d47; }
+    button.kart:active { background-color: #202128; }
+    window.ana .kart-ad { font-size: 22px; font-weight: 700; color: #fafafa; }
+    window.ana .kart-alt { font-size: 15px; color: #8b8d98; }
+    .ikon-kutu { border-radius: 14px; min-width: 64px; min-height: 64px;
+                 background-color: #1f2026; }
+    .ikon-google { background-color: #ffffff; }
+    .google-g { font-size: 36px; font-weight: 900; }
+    window.ana .rozet {
+        background-color: #dc2626; color: #ffffff; border-radius: 8px;
+        padding: 3px 10px; font-size: 13px; font-weight: 800; letter-spacing: 1px;
+    }
+    button.ekle { border: 2px dashed #3a3d47; background-color: transparent; }
+    button.silinecek { border: 2px solid #ef4444; background-color: #1f1214; }
+
+    button.durum-kart {
+        background-color: #131418; background-image: none;
+        border: 1px solid #23252c; border-radius: 18px;
+        padding: 14px 22px; box-shadow: none; min-width: 400px;
+    }
+    button.durum-kart:hover { border-color: #3a3d47; }
+    window.ana .durum-ust { font-size: 14px; font-weight: 800; letter-spacing: 2px; color: #f87171; }
+    window.ana .durum-ad { font-size: 28px; font-weight: 800; }
+    window.ana .durum-alt { font-size: 16px; color: #a1a1aa; }
+    window.ana .durum-not { font-size: 15px; color: #fbbf24; }
+    progressbar trough { background-color: #26272e; background-image: none;
+                         min-height: 6px; border-radius: 3px; border: none; }
+    progressbar progress { background-color: #ef4444; background-image: none;
+                           min-height: 6px; border-radius: 3px; border: none; }
+
+    button.alt-buton {
+        font-size: 17px; font-weight: 600; padding: 11px 22px;
+        border-radius: 14px; color: #f4f4f5;
+        background-color: #131418; background-image: none;
+        border: 1px solid #2a2c34; box-shadow: none;
+    }
+    button.alt-buton:hover { background-color: #1c1d23; border-color: #3f424c; }
+    button.alt-buton:checked { background-color: #78350f; border-color: #b45309; }
+    button.kapat { background-color: #450a0a; border-color: #7f1d1d; }
+    button.kapat:hover { background-color: #7f1d1d; }
+
+    button.hucre {
+        background-color: #131418; background-image: none;
+        border: 1px solid #22242b; border-radius: 10px; padding: 10px; box-shadow: none;
+    }
+    button.hucre label { font-size: 17px; font-weight: 600; }
+    button.hucre-bugun { background-color: #1a1b21; border-color: #3f3f46; }
+    button.hucre-simdi { background-color: #2a1416; border: 2px solid #ef4444; }
+    button.hucre-bos label { color: #71717a; }
+    window.ana .gun-baslik { font-size: 18px; font-weight: 800; color: #d4d4d8; }
+    window.ana .gun-bugun { color: #f87171; }
+    window.ana .saat-hucre { font-size: 15px; color: #a1a1aa; }
+    window.ana .ara-hucre { font-size: 13px; color: #52525b; }
+    .not-kutu { background-color: #1c1917; border-left: 4px solid #f59e0b;
+                border-radius: 10px; padding: 14px 18px; }
+    window.ana .not-metin { font-size: 18px; color: #fde68a; }
+
+    .kirmizi-cizgi { background-color: #e30a17; min-height: 4px; min-width: 90px; }
+    window.ana .soz { font-family: serif; font-size: 42px; font-style: italic; color: #fafafa; }
+    window.ana .soz-imza { font-size: 22px; font-weight: 800; letter-spacing: 3px; color: #f87171; }
+    window.ana .soz-ipucu { font-size: 15px; color: #52525b; }
+    """
+    for d in dersler:
+        r = d.get("renk", "#3b82f6")
+        rr, gg, bb = _rgb(r)
+        css += (".ikon-%s { background-color: rgba(%d,%d,%d,0.14); }\n"
+                "button.renk-%s:hover { border-color: rgba(%d,%d,%d,0.55); }\n"
+                "button.renk-%s.simdi { border: 2px solid %s; background-color: rgba(%d,%d,%d,0.08); }\n"
+                % (d["id"], rr, gg, bb, d["id"], rr, gg, bb, d["id"], r, rr, gg, bb))
+    saglayici = Gtk.CssProvider()
+    saglayici.load_from_data(css.encode("utf-8"))
+    Gtk.StyleContext.add_provider_for_screen(
+        Gdk.Screen.get_default(), saglayici, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+def etiket(metin, *siniflar, markup=False, x=None):
+    l = Gtk.Label()
+    if markup:
+        l.set_markup(metin)
+    else:
+        l.set_text(metin)
+    for s in siniflar:
+        l.get_style_context().add_class(s)
+    if x is not None:
+        l.set_xalign(x)
+    return l
+
+
+def sinif(w, *siniflar):
+    for s in siniflar:
+        w.get_style_context().add_class(s)
+    return w
+
+
+def hhmm(dk):
+    return "%02d:%02d" % divmod(dk, 60)
+
+
+# ----------------------------------------------------------------- ders programı
+class Program:
+    def __init__(self, veri, dersler):
+        zil = veri.get("zil", {"baslangic": "09:00", "ders_suresi": 40, "teneffusler": []})
+        self.program = {int(k): v for k, v in veri.get("program", {}).items()}
+        self.notlar = veri.get("notlar", {})
+        self.dersler = {d["id"]: d for d in dersler}
+        sayi = max([len(v) for v in self.program.values()] + [0])
+        h, m = map(int, zil["baslangic"].split(":"))
+        t, self.saatler = h * 60 + m, []
+        for i in range(sayi):
+            self.saatler.append((t, t + zil["ders_suresi"]))
+            t += zil["ders_suresi"]
+            if i < len(zil["teneffusler"]):
+                t += zil["teneffusler"][i]
+
+    def ad(self, oge):
+        return self.dersler[oge]["ad"] if oge in self.dersler else oge
+
+    def ders_id(self, oge):
+        return oge if oge in self.dersler else None
+
+    def not_(self, oge):
+        return self.notlar.get(oge) or self.notlar.get(self.ad(oge))
+
+    def okul_saatinde(self, simdi):
+        if not self.program.get(simdi.weekday()) or not self.saatler:
+            return False
+        dk = simdi.hour * 60 + simdi.minute
+        return self.saatler[0][0] <= dk < self.saatler[-1][1]
+
+    def _sonraki_gun(self, gun):
+        for i in range(1, 8):
+            g = (gun + i) % 7
+            if self.program.get(g):
+                return g
+        return None
+
+    def simdiki_ders(self, simdi):
+        """(gun, sira) ya da None"""
+        dersler = self.program.get(simdi.weekday()) or []
+        dk = simdi.hour * 60 + simdi.minute
+        for i, (b, e) in enumerate(self.saatler[:len(dersler)]):
+            if b <= dk < e:
+                return simdi.weekday(), i
+        return None
+
+    def durum(self, simdi):
+        gun = simdi.weekday()
+        dersler = self.program.get(gun) or []
+        sn = simdi.hour * 3600 + simdi.minute * 60 + simdi.second
+        saatler = self.saatler[:len(dersler)]
+
+        def kalan(hedef_dk):
+            return max(1, math.ceil((hedef_dk * 60 - sn) / 60))
+
+        def yarin():
+            g = self._sonraki_gun(gun)
+            if g is None:
+                return ""
+            ilk = self.program[g][0]
+            gun_adi = "Yarın" if g == (gun + 1) % 7 else GUNLER[g]
+            return "%s 1. ders: %s (%s)" % (gun_adi, self.ad(ilk), hhmm(self.saatler[0][0]))
+
+        bos = {"oran": None, "ders_id": None, "not": None}
+        if not dersler:
+            return dict(bos, ust="BUGÜN DERS YOK", ad=GUNLER[gun], alt=yarin())
+        if sn < saatler[0][0] * 60:
+            return dict(bos, ust="OKUL BAŞLAMADI", ad="1. Ders: " + self.ad(dersler[0]),
+                        alt="%d dk sonra başlıyor (%s)" % (kalan(saatler[0][0]), hhmm(saatler[0][0])),
+                        **{"not": self.not_(dersler[0])})
+        for i, (b, e) in enumerate(saatler):
+            if b * 60 <= sn < e * 60:
+                if i + 1 < len(dersler):
+                    sonra = "Sonraki: %s" % self.ad(dersler[i + 1])
+                else:
+                    sonra = "Günün son dersi"
+                return {"ust": "%d. DERS  ·  %s – %s" % (i + 1, hhmm(b), hhmm(e)),
+                        "ad": self.ad(dersler[i]),
+                        "alt": "Bitmesine %d dk  ·  %s" % (kalan(e), sonra),
+                        "oran": (sn - b * 60) / ((e - b) * 60),
+                        "ders_id": self.ders_id(dersler[i]),
+                        "not": self.not_(dersler[i])}
+            if i + 1 < len(saatler) and e * 60 <= sn < saatler[i + 1][0] * 60:
+                b2 = saatler[i + 1][0]
+                tur = "ÖĞLE ARASI" if b2 - e >= 30 else "TENEFFÜS"
+                return {"ust": "%s  ·  %s – %s" % (tur, hhmm(e), hhmm(b2)),
+                        "ad": "Sırada: " + self.ad(dersler[i + 1]),
+                        "alt": "%d. ders %d dk sonra başlıyor" % (i + 2, kalan(b2)),
+                        "oran": (sn - e * 60) / ((b2 - e) * 60),
+                        "ders_id": None,
+                        "not": self.not_(dersler[i + 1])}
+        return dict(bos, ust="DERSLER BİTTİ", ad="İyi günler!", alt=yarin())
+
+
+# ----------------------------------------------------------------- pencere
+class AnaPencere(Gtk.ApplicationWindow):
+    def __init__(self, uyg):
+        super().__init__(application=uyg, title="Ders Erişim")
+        self.uyg = uyg
+        self.veri = veriyi_yukle()
+        self.dersler = self.veri.get("dersler", [])
+        self.program = Program(self.veri, self.dersler)
+        self.ayar = ayari_yukle()
+        self.aktif_ders = None
+        self.duzenle = False
+        self.simge_durumunda = False
+        self.son_dokunma = time.monotonic()
+        self.onceki_sayfa = "ana"
+        self.acik_diyalog = 0
+        self.ders_kartlari = {}
+        self.simdiki_ders_id = None
+        self.soz_sira = 0
+        self.soz_zamani = 0
+        self.guncelleme_suruyor = False
+        self.denenen_surum = None
+
+        self.set_icon_name("ders-erisim")
+        self.set_default_size(1366, 768)
+        sinif(self, "ana")
+        self.connect("window-state-event", self._durum_degisti)
+        self.connect("key-press-event", lambda *_: self._dokunuldu() and False)
+        css_yukle(self.dersler)
+
+        # Her dokunuşu, düğmelerden önce yakala (bekleme sayacı + koruyucuyu kapatma)
+        self._jest = Gtk.GestureMultiPress.new(self)
+        self._jest.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        self._jest.connect("pressed", self._basildi)
+
+        kok = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        for kenar, deger in (("top", 26), ("bottom", 24), ("start", 40), ("end", 40)):
+            getattr(kok, "set_margin_" + kenar)(deger)
+        self.add(kok)
+
+        # --- üst şerit: solda saat/tarih, ortada selam, sağda ders durumu
+        ust = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        saat_kutu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        saat_kutu.set_valign(Gtk.Align.CENTER)
+        self.saat = etiket("", "saat", x=0)
+        self.tarih = etiket("", "tarih", x=0)
+        saat_kutu.pack_start(self.saat, False, False, 0)
+        saat_kutu.pack_start(self.tarih, False, False, 0)
+        ust.pack_start(saat_kutu, False, False, 0)
+
+        selam_kutu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        selam_kutu.set_valign(Gtk.Align.CENTER)
+        selam_kutu.pack_start(etiket("Merhaba, hoş geldiniz", "selam"), False, False, 0)
+        self.altbaslik = etiket("Erişmek istediğiniz dersi seçin", "altbaslik")
+        selam_kutu.pack_start(self.altbaslik, False, False, 0)
+        ust.set_center_widget(selam_kutu)
+        ust.pack_end(self._durum_karti(), False, False, 0)
+        kok.pack_start(ust, False, False, 0)
+
+        # --- orta: sayfalar
+        self.yigin = Gtk.Stack()
+        self.yigin.set_transition_duration(450)
+        self.ana_izgara_sw, self.ana_izgara = self._izgara(3)
+        self.yigin.add_named(self.ana_izgara_sw, "ana")
+        self.yigin.add_named(self._ders_sayfasi(), "ders")
+        self.program_kutu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        self.yigin.add_named(self.program_kutu, "program")
+        self.yigin.add_named(self._koruyucu_sayfasi(), "koruyucu")
+        kok.pack_start(self.yigin, True, True, 0)
+        self._ana_doldur()
+
+        # --- alt orta
+        alt = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        alt.set_halign(Gtk.Align.CENTER)
+        b = self._ikonlu_buton("takvim", "Ders Programı", "alt-buton")
+        b.connect("clicked", lambda *_: self.program_ac())
+        alt.pack_start(b, False, False, 0)
+        self.guncelle_btn = self._ikonlu_buton("yenile", "Güncellemeleri Kontrol Et", "alt-buton")
+        self.guncelle_btn.connect("clicked", lambda *_: self.guncelleme_kontrol(sessiz=False))
+        alt.pack_start(self.guncelle_btn, False, False, 0)
+        b = self._ikonlu_buton("kapat", "Uygulamayı Kapat", "alt-buton", "kapat")
+        b.connect("clicked", lambda *_: self.uyg.quit())
+        alt.pack_start(b, False, False, 0)
+        kok.pack_end(alt, False, False, 0)
+
+        self._saniyelik()
+        GLib.timeout_add_seconds(1, self._saniyelik)
+        GLib.timeout_add_seconds(20, lambda: self.guncelleme_kontrol(sessiz=True) and False)
+        GLib.timeout_add_seconds(OTOMATIK_KONTROL_SANIYE, self._otomatik_kontrol)
+
+    # ------------------------------------------------------------ genel
+    def goster(self):
+        self.show_all()
+        self.deiconify()
+        self.fullscreen()
+        self.present()
+        self._dokunuldu()
+
+    def gizle(self):
+        self.iconify()
+
+    def _durum_degisti(self, _w, olay):
+        if olay.changed_mask & Gdk.WindowState.ICONIFIED:
+            self.simge_durumunda = bool(olay.new_window_state & Gdk.WindowState.ICONIFIED)
+            if not self.simge_durumunda:
+                self._dokunuldu()
+                GLib.idle_add(self.fullscreen)
+        return False
+
+    def _dokunuldu(self):
+        self.son_dokunma = time.monotonic()
+        return True
+
+    def _basildi(self, jest, *_):
+        self._dokunuldu()
+        if self.yigin.get_visible_child_name() == "koruyucu":
+            self.koruyucuyu_kapat()
+            jest.set_state(Gtk.EventSequenceState.CLAIMED)
+
+    def _sayfa(self, ad, yon=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT):
+        self.yigin.set_visible_child_full(ad, yon)
+
+    def _ikonlu_buton(self, ikon, metin, *siniflar):
+        b = Gtk.Button()
+        k = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        k.pack_start(svg_ikon(ikon, "#e4e4e7", 20), False, False, 0)
+        l = etiket(metin)
+        k.pack_start(l, False, False, 0)
+        b.add(k)
+        b.etiket = l
+        return sinif(b, *siniflar)
+
+    def _kart(self, ikon_kutu, ad, alt, siniflar, tikla, rozet=False):
+        b = Gtk.Button()
+        b.set_size_request(380, 108)
+        sinif(b, "kart", *siniflar)
+        k = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
+        k.pack_start(ikon_kutu, False, False, 0)
+        metin = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        metin.set_valign(Gtk.Align.CENTER)
+        a = etiket(ad, "kart-ad", x=0)
+        a.set_ellipsize(Pango.EllipsizeMode.END)
+        metin.pack_start(a, False, False, 0)
+        if alt:
+            metin.pack_start(etiket(alt, "kart-alt", x=0), False, False, 0)
+        k.pack_start(metin, True, True, 0)
+        if rozet:
+            r = etiket("ŞİMDİ", "rozet")
+            r.set_valign(Gtk.Align.CENTER)
+            r.set_no_show_all(True)
+            k.pack_end(r, False, False, 0)
+            b.rozet = r
+        else:
+            ok = svg_ikon("ok", "#52525b", 22)
+            ok.set_valign(Gtk.Align.CENTER)
+            k.pack_end(ok, False, False, 0)
+        b.add(k)
+        b.connect("clicked", lambda *_: tikla())
+        return b
+
+    def _ikon_kutu(self, icerik, *siniflar):
+        kutu = sinif(Gtk.Box(), "ikon-kutu", *siniflar)
+        kutu.set_valign(Gtk.Align.CENTER)
+        icerik.set_halign(Gtk.Align.CENTER)
+        icerik.set_valign(Gtk.Align.CENTER)
+        kutu.set_center_widget(icerik)
+        return kutu
+
+    def _izgara(self, sutun):
+        f = Gtk.FlowBox()
+        f.set_selection_mode(Gtk.SelectionMode.NONE)
+        f.set_homogeneous(True)
+        f.set_max_children_per_line(sutun)
+        f.set_min_children_per_line(2)
+        f.set_row_spacing(18)
+        f.set_column_spacing(18)
+        f.set_halign(Gtk.Align.CENTER)
+        f.set_valign(Gtk.Align.CENTER)
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw.add(f)
+        return sw, f
+
+    def _bosalt(self, kap):
+        for c in kap.get_children():
+            kap.remove(c)
+            c.destroy()
+
+    def _mesaj(self, metin, tur=Gtk.MessageType.INFO, butonlar=Gtk.ButtonsType.OK):
+        d = Gtk.MessageDialog(transient_for=self, modal=True, message_type=tur,
+                              buttons=butonlar, text=metin)
+        self.acik_diyalog += 1
+        c = d.run()
+        self.acik_diyalog -= 1
+        d.destroy()
+        self._dokunuldu()
+        return c
+
+    def _baslik_satiri(self, baslik, geri_metin="Dersler"):
+        bas = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
+        geri = self._ikonlu_buton("geri", geri_metin, "alt-buton")
+        geri.connect("clicked", lambda *_: self.ana_sayfaya_don())
+        bas.pack_start(geri, False, False, 0)
+        bas.pack_start(baslik, False, False, 0)
+        return bas
+
+    # ------------------------------------------------------------ saat/durum
+    def _durum_karti(self):
+        b = sinif(Gtk.Button(), "durum-kart")
+        b.set_valign(Gtk.Align.CENTER)
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.durum_ust = etiket("", "durum-ust", x=0)
+        self.durum_ad = etiket("", "durum-ad", x=0)
+        self.durum_ad.set_ellipsize(Pango.EllipsizeMode.END)
+        self.durum_cubuk = Gtk.ProgressBar()
+        self.durum_cubuk.set_no_show_all(True)
+        self.durum_alt = etiket("", "durum-alt", x=0)
+        self.durum_not = etiket("", "durum-not", x=0)
+        self.durum_not.set_no_show_all(True)
+        for w in (self.durum_ust, self.durum_ad, self.durum_cubuk, self.durum_alt, self.durum_not):
+            v.pack_start(w, False, False, 0)
+        b.add(v)
+        b.connect("clicked", lambda *_: self.program_ac())
+        return b
+
+    def _saniyelik(self):
+        simdi = datetime.datetime.now()
+        self.saat.set_text(simdi.strftime("%H:%M"))
+        self.tarih.set_text("%d %s %d, %s" % (simdi.day, AYLAR[simdi.month - 1],
+                                              simdi.year, GUNLER[simdi.weekday()]))
+        d = self.program.durum(simdi)
+        self.durum_ust.set_text(d["ust"])
+        self.durum_ad.set_text(d["ad"])
+        self.durum_alt.set_text(d["alt"])
+        if d["oran"] is None:
+            self.durum_cubuk.hide()
+        else:
+            self.durum_cubuk.set_fraction(min(1.0, d["oran"]))
+            self.durum_cubuk.show()
+        if d["not"]:
+            self.durum_not.set_text("Not: " + d["not"])
+            self.durum_not.show()
+        else:
+            self.durum_not.hide()
+        if d["ders_id"] != self.simdiki_ders_id:
+            self.simdiki_ders_id = d["ders_id"]
+            self._simdiki_isaretle()
+
+        # Atatürk ekranı
+        sayfa = self.yigin.get_visible_child_name()
+        if sayfa == "koruyucu":
+            if time.monotonic() - self.soz_zamani >= SOZ_DEGISIM_SANIYE:
+                self._sonraki_soz()
+        elif (not self.simge_durumunda and self.acik_diyalog == 0
+              and time.monotonic() - self.son_dokunma >= BOSTA_SANIYE
+              and self.program.okul_saatinde(simdi)):
+            self.koruyucuyu_ac()
+        return True
+
+    def _simdiki_isaretle(self):
+        for did, kart in self.ders_kartlari.items():
+            ctx = kart.get_style_context()
+            if did == self.simdiki_ders_id:
+                ctx.add_class("simdi")
+                kart.rozet.show()
+            else:
+                ctx.remove_class("simdi")
+                kart.rozet.hide()
+
+    # ------------------------------------------------------------ ana sayfa
+    def _ana_doldur(self):
+        self._bosalt(self.ana_izgara)
+        self.ders_kartlari = {}
+        for d in self.dersler:
+            n = len(self._ders_uygulamalari(d))
+            alt = ("%d uygulama  ·  Google" % n) if n else "Google ve uygulama ekle"
+            kutu = self._ikon_kutu(svg_ikon(d["id"], d.get("renk", "#ffffff"), 34), "ikon-" + d["id"])
+            kart = self._kart(kutu, d["ad"], alt, ["renk-" + d["id"]],
+                              lambda d=d: self.ders_ac(d), rozet=True)
+            self.ders_kartlari[d["id"]] = kart
+            self.ana_izgara.add(kart)
+        self.ana_izgara.show_all()
+        self._simdiki_isaretle()
+
+    def ana_sayfaya_don(self):
+        self.duzenle_btn.set_active(False)
+        self.aktif_ders = None
+        self.altbaslik.set_text("Erişmek istediğiniz dersi seçin")
+        self._ana_doldur()
+        self._sayfa("ana", Gtk.StackTransitionType.SLIDE_RIGHT)
+
+    # ------------------------------------------------------------ ders sayfası
+    def _ders_sayfasi(self):
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.ders_baslik = etiket("", "sayfa-baslik")
+        bas = self._baslik_satiri(self.ders_baslik)
+        self.duzenle_btn = Gtk.ToggleButton()
+        k = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        k.pack_start(svg_ikon("kalem", "#e4e4e7", 20), False, False, 0)
+        k.pack_start(etiket("Düzenle"), False, False, 0)
+        self.duzenle_btn.add(k)
+        sinif(self.duzenle_btn, "alt-buton")
+        self.duzenle_btn.connect("toggled", self._duzenle_degisti)
+        bas.pack_end(self.duzenle_btn, False, False, 0)
+        v.pack_start(bas, False, False, 0)
+        self.ipucu = etiket("", "ipucu", x=0)
+        v.pack_start(self.ipucu, False, False, 0)
+        sw, self.uyg_izgara = self._izgara(3)
+        v.pack_start(sw, True, True, 0)
+        return v
+
+    def ders_ac(self, ders):
+        self.aktif_ders = ders
+        self.duzenle_btn.set_active(False)
+        self.ders_baslik.set_text(ders["ad"])
+        self.altbaslik.set_text("Açmak istediğiniz uygulamaya dokunun")
+        self._ders_doldur()
+        self._sayfa("ders", Gtk.StackTransitionType.SLIDE_LEFT)
+
+    def _duzenle_degisti(self, btn):
+        self.duzenle = btn.get_active()
+        if self.aktif_ders:
+            self._ders_doldur()
+
+    def _ders_uygulamalari(self, ders):
+        gizli = set(self.ayar["gizlenen"].get(ders["id"], []))
+        liste = [dict(e, kaynak="varsayilan") for e in ders.get("uygulamalar", [])
+                 if e["ad"] not in gizli]
+        for i, e in enumerate(self.ayar["eklenen"].get(ders["id"], [])):
+            liste.append(dict(e, kaynak="eklenen", sira=i))
+        return liste
+
+    def _ders_doldur(self):
+        ders = self.aktif_ders
+        self._bosalt(self.uyg_izgara)
+        if self.duzenle:
+            self.ipucu.set_text("Düzenleme açık: kaldırmak istediğiniz öğeye dokunun.")
+        else:
+            self.ipucu.set_text("Bir öğe açılınca bu ekran küçülür. Geri dönmek için görev "
+                                "çubuğundaki “Ders Erişim” simgesine dokunun.")
+        sil = ["silinecek"] if self.duzenle else []
+        for e in self._ders_uygulamalari(ders):
+            r = self._coz(ders, e)
+            kutu = self._ikon_kutu(self._oge_ikonu(e, r))
+            alt = {"info": "Uygulama", "info_uri": "Uygulama", "klasor": "Klasör",
+                   "dosya": "Dosya", "komut": "Uygulama", "url": "Web sitesi"}.get(
+                       r[0] if r else None, "İlk açılışta yeri seçilecek")
+            self.uyg_izgara.add(self._kart(kutu, e["ad"], alt, ["renk-" + ders["id"]] + sil,
+                                           lambda e=e: self._oge_tikla(ders, e)))
+        if not self.duzenle:
+            g = etiket('<span foreground="#4285F4">G</span>', "google-g", markup=True)
+            self.uyg_izgara.add(self._kart(self._ikon_kutu(g, "ikon-google"), "Google'da Ara",
+                                           "Google Chrome ile açılır", [], self._google_ac))
+            arti = self._ikon_kutu(svg_ikon("ekle", "#a1a1aa", 30))
+            self.uyg_izgara.add(self._kart(arti, "Ekle", "Uygulama, klasör veya dosya",
+                                           ["ekle"], self._oge_ekle))
+        self.uyg_izgara.show_all()
+
+    # ------------------------------------------------------------ öğeler
+    def _spec_coz(self, s):
+        """Bir öğe tarifini çalıştırılabilir hale getirir; yoksa None."""
+        if not s:
+            return None
+        kimlikler = ([s["desktop_id"]] if s.get("desktop_id") else []) + s.get("adaylar", [])
+        for k in kimlikler:
+            try:
+                info = Gio.DesktopAppInfo.new(k)
+            except TypeError:
+                info = None
+            if info:
+                return ("info", info)
+        if s.get("desktop_dosya") and os.path.isfile(s["desktop_dosya"]):
+            info = Gio.DesktopAppInfo.new_from_filename(s["desktop_dosya"])
+            if info:
+                return ("info", info)
+        if s.get("klasor") and os.path.isdir(s["klasor"]):
+            return ("klasor", s["klasor"])
+        if s.get("dosya") and os.path.exists(s["dosya"]):
+            return ("dosya", s["dosya"])
+        if s.get("komut"):
+            argv = shlex.split(s["komut"])
+            if argv and shutil.which(argv[0]):
+                return ("komut", argv)
+        if s.get("url"):
+            return ("url", s["url"])
+        return None
+
+    def _coz(self, ders, e):
+        anahtar = "%s/%s" % (ders["id"], e["ad"])
+        return self._spec_coz(self.ayar["konumlar"].get(anahtar)) or self._spec_coz(e)
+
+    def _oge_ikonu(self, e, r):
+        if r and r[0] == "info" and r[1].get_icon():
+            img = Gtk.Image.new_from_gicon(r[1].get_icon(), Gtk.IconSize.DIALOG)
+            img.set_pixel_size(44)
+            return img
+        ad = e.get("simge")
+        if ad and Gtk.IconTheme.get_default().has_icon(ad):
+            img = Gtk.Image.new_from_icon_name(ad, Gtk.IconSize.DIALOG)
+            img.set_pixel_size(44)
+            return img
+        tur = r[0] if r else None
+        return svg_ikon({"klasor": "klasor", "dosya": "dosya", "url": "web"}.get(tur, "uygulama"),
+                        "#d4d4d8", 32)
+
+    def _baglam(self):
+        return Gdk.Display.get_default().get_app_launch_context()
+
+    def calistir(self, r):
+        tur, deger = r
+        try:
+            if tur == "info":
+                deger.launch([], self._baglam())
+            elif tur == "info_uri":
+                deger[0].launch_uris([deger[1]], self._baglam())
+            elif tur == "klasor":
+                Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(deger).get_uri(),
+                                                   self._baglam())
+            elif tur == "dosya":
+                if os.access(deger, os.X_OK) and not os.path.isdir(deger):
+                    GLib.spawn_async([deger], flags=GLib.SpawnFlags.SEARCH_PATH)
+                else:
+                    Gio.AppInfo.launch_default_for_uri(Gio.File.new_for_path(deger).get_uri(),
+                                                       self._baglam())
+            elif tur == "komut":
+                GLib.spawn_async(deger, flags=GLib.SpawnFlags.SEARCH_PATH)
+            elif tur == "url":
+                Gio.AppInfo.launch_default_for_uri(deger, self._baglam())
+        except Exception as hata:  # noqa: BLE001
+            self._mesaj("Açılamadı:\n%s" % hata, Gtk.MessageType.ERROR)
+            return False
+        self.gizle()
+        return True
+
+    def _oge_tikla(self, ders, e):
+        if self.duzenle:
+            self._kaldir_sor(ders, e)
+            return
+        r = self._coz(ders, e)
+        if r is None:
+            spec = self._konum_sec("“%s” bu tahtada bulunamadı. Lütfen yerini seçin "
+                                   "(yalnızca ilk seferde sorulur)." % e["ad"],
+                                   "Yerini Seçin")
+            if not spec:
+                return
+            spec.pop("ad", None)
+            self.ayar["konumlar"]["%s/%s" % (ders["id"], e["ad"])] = spec
+            ayari_kaydet(self.ayar)
+            self._ders_doldur()
+            r = self._spec_coz(spec)
+            if r is None:
+                self._mesaj("Seçilen öğe açılamadı.", Gtk.MessageType.ERROR)
+                return
+        self.calistir(r)
+
+    def _google_ac(self):
+        for k in CHROME_KIMLIKLERI:
+            try:
+                info = Gio.DesktopAppInfo.new(k)
+            except TypeError:
+                info = None
+            if info:
+                self.calistir(("info_uri", (info, GOOGLE_URL)))
+                return
+        for k in CHROME_KOMUTLARI:
+            if shutil.which(k):
+                self.calistir(("komut", [k, GOOGLE_URL]))
+                return
+        self.calistir(("url", GOOGLE_URL))  # Chrome yoksa varsayılan tarayıcı
+
+    def _oge_ekle(self):
+        spec = self._konum_sec("“%s” dersine eklenecek uygulamayı seçin ya da "
+                               "bir klasör / dosya seçin." % self.aktif_ders["ad"], "Ekle")
+        if not spec:
+            return
+        ad = spec.pop("ad", None) or "Öğe"
+        self.ayar["eklenen"].setdefault(self.aktif_ders["id"], []).append(dict(ad=ad, **spec))
+        ayari_kaydet(self.ayar)
+        self._ders_doldur()
+
+    def _kaldir_sor(self, ders, e):
+        c = self._mesaj("“%s” %s dersinden kaldırılsın mı?" % (e["ad"], ders["ad"]),
+                        Gtk.MessageType.QUESTION, Gtk.ButtonsType.YES_NO)
+        if c != Gtk.ResponseType.YES:
+            return
+        if e["kaynak"] == "eklenen":
+            liste = self.ayar["eklenen"].get(ders["id"], [])
+            if 0 <= e["sira"] < len(liste):
+                liste.pop(e["sira"])
+        else:
+            self.ayar["gizlenen"].setdefault(ders["id"], []).append(e["ad"])
+        ayari_kaydet(self.ayar)
+        self._ders_doldur()
+
+    def _konum_sec(self, mesaj, baslik):
+        DOSYA, KLASOR = 1, 2
+        d = Gtk.Dialog(title=baslik, transient_for=self, modal=True)
+        d.set_default_size(920, 660)
+        d.add_button("Klasör Seç…", KLASOR)
+        d.add_button("Dosya Seç…", DOSYA)
+        d.add_button("İptal", Gtk.ResponseType.CANCEL)
+        d.add_button("Uygulamayı Seç", Gtk.ResponseType.OK)
+        d.set_default_response(Gtk.ResponseType.OK)
+        alan = d.get_content_area()
+        alan.set_spacing(12)
+        for m in ("top", "bottom", "start", "end"):
+            getattr(alan, "set_margin_" + m)(16)
+        l = Gtk.Label()
+        l.set_markup('<span size="x-large">%s</span>' % GLib.markup_escape_text(mesaj))
+        l.set_line_wrap(True)
+        alan.pack_start(l, False, False, 0)
+        secici = Gtk.AppChooserWidget(content_type="application/octet-stream")
+        secici.set_show_all(True)
+        secici.set_show_default(False)
+        secici.set_vexpand(True)
+        secici.connect("application-activated", lambda *_: d.response(Gtk.ResponseType.OK))
+        alan.pack_start(secici, True, True, 0)
+        d.show_all()
+        self.acik_diyalog += 1
+        cevap = d.run()
+        sonuc = None
+        if cevap == Gtk.ResponseType.OK:
+            info = secici.get_app_info()
+            if info and info.get_id():
+                sonuc = {"desktop_id": info.get_id(), "ad": info.get_display_name()}
+        d.destroy()
+        if cevap in (DOSYA, KLASOR):
+            sonuc = self._dosya_sec(cevap == KLASOR)
+        self.acik_diyalog -= 1
+        self._dokunuldu()
+        return sonuc
+
+    def _dosya_sec(self, klasor):
+        d = Gtk.FileChooserDialog(
+            title="Klasör seçin" if klasor else "Dosya seçin", transient_for=self, modal=True,
+            action=Gtk.FileChooserAction.SELECT_FOLDER if klasor else Gtk.FileChooserAction.OPEN)
+        d.add_button("İptal", Gtk.ResponseType.CANCEL)
+        d.add_button("Seç", Gtk.ResponseType.OK)
+        d.set_current_folder(GLib.get_home_dir())
+        sonuc = None
+        if d.run() == Gtk.ResponseType.OK:
+            yol = d.get_filename()
+            if yol and klasor:
+                sonuc = {"klasor": yol, "ad": os.path.basename(yol.rstrip("/")) or yol}
+            elif yol and yol.endswith(".desktop"):
+                info = Gio.DesktopAppInfo.new_from_filename(yol)
+                sonuc = {"desktop_dosya": yol,
+                         "ad": info.get_display_name() if info else os.path.basename(yol)}
+            elif yol:
+                sonuc = {"dosya": yol, "ad": os.path.splitext(os.path.basename(yol))[0]}
+        d.destroy()
+        return sonuc
+
+    # ------------------------------------------------------------ ders programı
+    def program_ac(self):
+        self._bosalt(self.program_kutu)
+        self.program_kutu.pack_start(
+            self._baslik_satiri(etiket("Haftalık Ders Programı", "sayfa-baslik")), False, False, 0)
+
+        simdi = datetime.datetime.now()
+        bugun = simdi.weekday()
+        simdiki = self.program.simdiki_ders(simdi)
+        izgara = Gtk.Grid(column_spacing=10, row_spacing=8, column_homogeneous=False)
+        izgara.set_halign(Gtk.Align.CENTER)
+        gunler = sorted(g for g in self.program.program if g < 7)
+        for s, g in enumerate(gunler):
+            l = etiket(GUNLER[g].upper(), "gun-baslik")
+            if g == bugun:
+                sinif(l, "gun-bugun")
+            izgara.attach(l, s + 1, 0, 1, 1)
+        satir = 1
+        for i, (b, e) in enumerate(self.program.saatler):
+            izgara.attach(etiket("%d. Ders\n%s – %s" % (i + 1, hhmm(b), hhmm(e)),
+                                 "saat-hucre", x=0), 0, satir, 1, 1)
+            for s, g in enumerate(gunler):
+                dersler = self.program.program[g]
+                oge = dersler[i] if i < len(dersler) else ""
+                ad = self.program.ad(oge) if oge else "—"
+                if oge and self.program.not_(oge):
+                    ad += "  *"
+                h = sinif(Gtk.Button(label=ad), "hucre")
+                h.set_size_request(215, 52)
+                if g == bugun:
+                    sinif(h, "hucre-bugun")
+                if simdiki == (g, i):
+                    sinif(h, "hucre-simdi")
+                if not oge:
+                    sinif(h, "hucre-bos")
+                did = self.program.ders_id(oge)
+                if did:
+                    h.connect("clicked", lambda *_, did=did: self.ders_ac(self.program.dersler[did]))
+                izgara.attach(h, s + 1, satir, 1, 1)
+            satir += 1
+            if i + 1 < len(self.program.saatler):
+                ara = self.program.saatler[i + 1][0] - e
+                if ara >= 30:
+                    l = etiket("Öğle arası  ·  %d dk" % ara, "ara-hucre", x=0)
+                    izgara.attach(l, 0, satir, len(gunler) + 1, 1)
+                    satir += 1
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw.add(izgara)
+        self.program_kutu.pack_start(sw, True, True, 0)
+
+        if self.program.notlar:
+            not_kutu = sinif(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6), "not-kutu")
+            not_kutu.set_halign(Gtk.Align.CENTER)
+            for ders, metin in self.program.notlar.items():
+                not_kutu.pack_start(etiket("*  %s: %s" % (ders, metin), "not-metin", x=0),
+                                    False, False, 0)
+            self.program_kutu.pack_start(not_kutu, False, False, 0)
+
+        self.program_kutu.show_all()
+        self.altbaslik.set_text("Bugün: " + GUNLER[bugun])
+        self._sayfa("program", Gtk.StackTransitionType.SLIDE_LEFT)
+
+    # ------------------------------------------------------------ Atatürk ekranı
+    def _koruyucu_sayfasi(self):
+        h = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=64)
+        h.set_halign(Gtk.Align.CENTER)
+        h.set_valign(Gtk.Align.CENTER)
+        foto = veri_dosyasi("ataturk.jpg")
+        if foto:
+            try:
+                pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(foto, -1, 520, True)
+                h.pack_start(Gtk.Image.new_from_pixbuf(pb), False, False, 0)
+            except GLib.Error:
+                pass
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=26)
+        v.set_valign(Gtk.Align.CENTER)
+        v.set_size_request(760, -1)
+        cizgi = sinif(Gtk.Box(), "kirmizi-cizgi")
+        cizgi.set_halign(Gtk.Align.START)
+        v.pack_start(cizgi, False, False, 0)
+        self.soz_yigin = Gtk.Stack()
+        self.soz_yigin.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT)
+        self.soz_yigin.set_transition_duration(700)
+        self.soz_yigin.set_hhomogeneous(True)
+        self.soz_yigin.set_vhomogeneous(True)
+        for i, soz in enumerate(ATATURK_SOZLERI):
+            l = etiket("“%s”" % soz, "soz", x=0)
+            l.set_line_wrap(True)
+            l.set_max_width_chars(34)
+            l.set_valign(Gtk.Align.CENTER)
+            self.soz_yigin.add_named(l, str(i))
+        v.pack_start(self.soz_yigin, False, False, 0)
+        v.pack_start(etiket("MUSTAFA KEMAL ATATÜRK", "soz-imza", x=0), False, False, 0)
+        v.pack_start(etiket("Devam etmek için ekrana dokunun", "soz-ipucu", x=0), False, False, 0)
+        h.pack_start(v, False, False, 0)
+        return h
+
+    def _sonraki_soz(self):
+        self.soz_sira = (self.soz_sira + 1) % len(ATATURK_SOZLERI)
+        self.soz_yigin.set_visible_child_name(str(self.soz_sira))
+        self.soz_zamani = time.monotonic()
+
+    def koruyucuyu_ac(self):
+        self.onceki_sayfa = self.yigin.get_visible_child_name()
+        self.duzenle_btn.set_active(False)
+        self.soz_zamani = time.monotonic()
+        self.altbaslik.set_text("")
+        self._sayfa("koruyucu", Gtk.StackTransitionType.SLIDE_LEFT)
+
+    def koruyucuyu_kapat(self):
+        self._dokunuldu()
+        geri = self.onceki_sayfa if self.onceki_sayfa != "koruyucu" else "ana"
+        self.altbaslik.set_text({"ana": "Erişmek istediğiniz dersi seçin",
+                                 "ders": "Açmak istediğiniz uygulamaya dokunun",
+                                 "program": "Bugün: " + GUNLER[datetime.datetime.now().weekday()]
+                                 }.get(geri, ""))
+        self._sayfa(geri, Gtk.StackTransitionType.SLIDE_RIGHT)
+
+    # ------------------------------------------------------------ güncelleme
+    def _otomatik_kontrol(self):
+        self.guncelleme_kontrol(sessiz=True)
+        return True
+
+    def guncelleme_kontrol(self, sessiz):
+        if self.guncelleme_suruyor:
+            return
+        adres = guncelleme_adresi()
+        if not adres:
+            if not sessiz:
+                self._mesaj("Güncelleme adresi ayarlanmamış.\n"
+                            "(/etc/ders-erisim/guncelleme.json)", Gtk.MessageType.WARNING)
+            return
+        self.guncelleme_suruyor = True
+        if not sessiz:
+            self.guncelle_btn.etiket.set_text("Kontrol ediliyor…")
+        threading.Thread(target=self._kontrol_is, args=(adres, sessiz), daemon=True).start()
+
+    def _kontrol_is(self, adres, sessiz):
+        try:
+            istek = urllib.request.Request(adres, headers={
+                "User-Agent": "ders-erisim/" + SURUM, "Cache-Control": "no-cache"})
+            with urllib.request.urlopen(istek, timeout=15) as yanit:
+                bilgi = json.loads(yanit.read().decode("utf-8"))
+            GLib.idle_add(self._kontrol_bitti, bilgi, None, sessiz)
+        except Exception as hata:  # noqa: BLE001
+            GLib.idle_add(self._kontrol_bitti, None, str(hata), sessiz)
+
+    def _kontrol_bitti(self, bilgi, hata, sessiz):
+        self.guncelleme_suruyor = False
+        self.guncelle_btn.etiket.set_text("Güncellemeleri Kontrol Et")
+        if hata:
+            if not sessiz:
+                self._mesaj("Güncelleme sunucusuna ulaşılamadı.\n%s" % hata,
+                            Gtk.MessageType.WARNING)
+            return False
+        yeni = str(bilgi.get("surum", "0"))
+        if surum_dizisi(yeni) <= surum_dizisi(SURUM):
+            if not sessiz:
+                self._mesaj("Uygulama güncel (sürüm %s)." % SURUM)
+            return False
+        if sessiz and self.denenen_surum == yeni:
+            return False  # aynı sürümü sessizce tekrar tekrar deneme
+        self.denenen_surum = yeni
+        self._kur(yeni, sessiz)
+        return False
+
+    def _kur(self, yeni, sessiz):
+        if not os.path.exists(GUNCELLEME_YARDIMCI):
+            if not sessiz:
+                self._mesaj("Güncelleme aracı bulunamadı.", Gtk.MessageType.ERROR)
+            return
+        self.guncelleme_suruyor = True
+        self.guncelle_btn.etiket.set_text("Sürüm %s yükleniyor…" % yeni)
+        try:
+            pid, *_ = GLib.spawn_async(
+                ["pkexec", GUNCELLEME_YARDIMCI],
+                flags=GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.DO_NOT_REAP_CHILD)
+        except GLib.Error as hata:
+            self.guncelleme_suruyor = False
+            self.guncelle_btn.etiket.set_text("Güncellemeleri Kontrol Et")
+            if not sessiz:
+                self._mesaj("Güncelleme başlatılamadı:\n%s" % hata.message, Gtk.MessageType.ERROR)
+            return
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, pid, self._kurulum_bitti, (yeni, sessiz))
+
+    def _kurulum_bitti(self, pid, durum, veri):
+        yeni, sessiz = veri
+        GLib.spawn_close_pid(pid)
+        self.guncelleme_suruyor = False
+        self.guncelle_btn.etiket.set_text("Güncellemeleri Kontrol Et")
+        kod = os.WEXITSTATUS(durum) if os.WIFEXITED(durum) else -1
+        if kod == 0:
+            if not sessiz:
+                self._mesaj("Sürüm %s yüklendi. Uygulama yeniden başlatılıyor." % yeni)
+            arg = [sys.executable, os.path.abspath(sys.argv[0])]
+            if self.simge_durumunda:
+                arg.append("--gizli")
+            os.execv(sys.executable, arg)
+        elif not sessiz:
+            nedenler = {3: "güncelleme adresi geçersiz", 4: "sunucu bilgisi hatalı",
+                        5: "indirilen dosya doğrulanamadı", 6: "paket bu uygulamaya ait değil",
+                        126: "yetki verilmedi", 127: "yetki verilmedi"}
+            self._mesaj("Güncelleme yapılamadı (%s)." % nedenler.get(kod, "kod %d" % kod),
+                        Gtk.MessageType.ERROR)
+
+
+class DersErisim(Gtk.Application):
+    def __init__(self, gizli):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.FLAGS_NONE)
+        self.pencere = None
+        self.gizli = gizli
+
+    def do_activate(self):
+        # İkinci kez açılırsa yeni pencere açmaz, mevcut olanı öne getirir.
+        if self.pencere is None:
+            self.pencere = AnaPencere(self)
+            self.pencere.goster()
+            if self.gizli:
+                self.pencere.gizle()
+            return
+        self.pencere.goster()
+
+
+if __name__ == "__main__":
+    if "--surum" in sys.argv:
+        print(SURUM)
+        sys.exit(0)
+    sys.exit(DersErisim("--gizli" in sys.argv).run([sys.argv[0]]))

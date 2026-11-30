@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Ders Erişim
+GenericName=Ders Başlatıcı
+Comment=Derse göre uygulamaları açan akıllı tahta ekranı
+Exec=ders-erisim
+Icon=ders-erisim
+Terminal=false
+Categories=Education;Utility;
+Keywords=ders;erişim;tahta;etap;
+StartupNotify=false

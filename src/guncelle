@@ -1,0 +1,84 @@
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
+"""
+Ders Erişim güncelleyicisi (root olarak pkexec ile çalışır).
+
+Güvenlik: Hiçbir argüman almaz. Adresi yalnızca root'a ait
+/etc/ders-erisim/guncelleme.json dosyasından okur, sürüm bilgisini indirir,
+.deb'in SHA-256 özetini ve paket adını doğrular, sonra kurar.
+
+Çıkış kodları: 0 tamam, 2 root değil, 3 adres yok/geçersiz,
+4 sürüm bilgisi hatalı, 5 doğrulama hatası, 6 yanlış paket, diğer: apt hatası.
+"""
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+AYAR = "/etc/ders-erisim/guncelleme.json"
+PAKET = "ders-erisim"
+
+
+def indir(adres, zaman=30):
+    istek = urllib.request.Request(adres, headers={"User-Agent": "ders-erisim-guncelle",
+                                                   "Cache-Control": "no-cache"})
+    return urllib.request.urlopen(istek, timeout=zaman)
+
+
+def main():
+    if os.geteuid() != 0:
+        print("Bu araç root olarak çalışmalı.", file=sys.stderr)
+        return 2
+    try:
+        with open(AYAR, encoding="utf-8") as f:
+            adres = (json.load(f).get("adres") or "").strip()
+    except (OSError, ValueError):
+        adres = ""
+    if not adres.startswith("https://"):
+        return 3
+    try:
+        with indir(adres) as y:
+            bilgi = json.loads(y.read().decode("utf-8"))
+        deb_adres = bilgi["deb"]
+        ozet = bilgi["sha256"].strip().lower()
+    except Exception as hata:  # noqa: BLE001
+        print(hata, file=sys.stderr)
+        return 4
+    if not deb_adres.startswith("https://"):
+        return 4
+
+    klasor = tempfile.mkdtemp(prefix="ders-erisim-")
+    try:
+        os.chmod(klasor, 0o755)
+        yol = os.path.join(klasor, "paket.deb")
+        h = hashlib.sha256()
+        with indir(deb_adres, 180) as y, open(yol, "wb") as f:
+            while True:
+                parca = y.read(65536)
+                if not parca:
+                    break
+                h.update(parca)
+                f.write(parca)
+        os.chmod(yol, 0o644)
+        if h.hexdigest() != ozet:
+            print("SHA-256 uyuşmuyor", file=sys.stderr)
+            return 5
+        ad = subprocess.run(["dpkg-deb", "-f", yol, "Package"], capture_output=True,
+                            text=True).stdout.strip()
+        if ad != PAKET:
+            return 6
+        ortam = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
+        sonuc = subprocess.run(["apt-get", "install", "-y",
+                                "-o", "Dpkg::Options::=--force-confdef",
+                                "-o", "Dpkg::Options::=--force-confold", yol], env=ortam)
+        return sonuc.returncode
+    finally:
+        shutil.rmtree(klasor, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

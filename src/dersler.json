@@ -1,0 +1,37 @@
+{
+  "dersler": [
+    {"id": "inkilap", "ad": "İnkılap Tarihi", "renk": "#ef4444", "uygulamalar": []},
+    {"id": "gorsel", "ad": "Görsel Sanatlar", "renk": "#ec4899", "uygulamalar": [
+      {"ad": "Tux Paint", "simge": "tuxpaint", "adaylar": ["tuxpaint.desktop"], "komut": "tuxpaint"}
+    ]},
+    {"id": "matematik", "ad": "Matematik", "renk": "#3b82f6", "uygulamalar": [
+      {"ad": "GeoGebra", "simge": "geogebra", "adaylar": ["geogebra.desktop", "org.geogebra.GeoGebra.desktop", "geogebra-classic.desktop"], "komut": "geogebra"}
+    ]},
+    {"id": "fen", "ad": "Fen Bilimleri", "renk": "#22c55e", "uygulamalar": [
+      {"ad": "Stellarium", "simge": "stellarium", "adaylar": ["org.stellarium.Stellarium.desktop", "stellarium.desktop"], "komut": "stellarium"}
+    ]},
+    {"id": "din", "ad": "Din Kültürü", "renk": "#14b8a6", "uygulamalar": []},
+    {"id": "turkce", "ad": "Türkçe", "renk": "#f97316", "uygulamalar": []},
+    {"id": "muzik", "ad": "Müzik", "renk": "#a855f7", "uygulamalar": []},
+    {"id": "ingilizce", "ad": "İngilizce", "renk": "#0ea5e9", "uygulamalar": []},
+    {"id": "teknoloji", "ad": "Teknoloji Tasarım", "renk": "#eab308", "uygulamalar": []}
+  ],
+
+  "zil": {
+    "baslangic": "09:00",
+    "ders_suresi": 40,
+    "teneffusler": [20, 15, 15, 40, 15, 15]
+  },
+
+  "program": {
+    "0": ["inkilap", "inkilap", "gorsel", "matematik", "matematik", "fen", "fen"],
+    "1": ["din", "din", "Kültür Medeniyet", "Kültür Medeniyet", "muzik", "ingilizce", "ingilizce"],
+    "2": ["Beden Eğitimi", "Beden Eğitimi", "turkce", "turkce", "matematik", "teknoloji", "teknoloji"],
+    "3": ["Çevre Eğitimi", "Çevre Eğitimi", "turkce", "fen", "fen", "matematik", "matematik"],
+    "4": ["turkce", "turkce", "ingilizce", "ingilizce", "Rehberlik", "inkilap", "inkilap"]
+  },
+
+  "notlar": {
+    "Kültür Medeniyet": "Genelde bu derste test kitabı getirilir."
+  }
+}
