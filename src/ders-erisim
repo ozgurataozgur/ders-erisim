@@ -30,7 +30,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib, Pango  # noqa: E402
 
 APP_ID = "tr.etap.DersErisim"
-SURUM = "1.1.1"
+SURUM = "1.1.2"
 PAYLASIM = "/usr/share/ders-erisim"
 BURASI = os.path.dirname(os.path.abspath(__file__))
 KULLANICI_KLASORU = os.path.join(GLib.get_user_config_dir(), "ders-erisim")
@@ -189,31 +189,31 @@ def css_yukle(dersler):
     }
     window.ana flowboxchild { padding: 0; }
 
-    .saat { font-size: 76px; font-weight: 700; letter-spacing: -2px; }
-    .tarih { font-size: 19px; color: #a1a1aa; }
-    .selam { font-size: 38px; font-weight: 800; }
-    window.ana .altbaslik { font-size: 20px; color: #a1a1aa; }
-    .sayfa-baslik { font-size: 32px; font-weight: 800; }
+    .saat { font-size: 62px; font-weight: 700; letter-spacing: -2px; }
+    .tarih { font-size: 17px; color: #a1a1aa; }
+    .selam { font-size: 32px; font-weight: 800; }
+    window.ana .altbaslik { font-size: 18px; color: #a1a1aa; }
+    .sayfa-baslik { font-size: 28px; font-weight: 800; }
     window.ana .ipucu { font-size: 16px; color: #71717a; }
     .ikon-harf { font-size: 30px; font-weight: 800; }
 
     button.kart {
         background-color: #131418; background-image: none;
-        border: 1px solid #23252c; border-radius: 18px;
-        padding: 16px 20px; box-shadow: none;
+        border: 1px solid #23252c; border-radius: 16px;
+        padding: 12px 16px; box-shadow: none;
         transition: background-color 120ms, border-color 120ms;
     }
     button.kart:hover { background-color: #191a20; border-color: #3a3d47; }
     button.kart:active { background-color: #202128; }
-    window.ana .kart-ad { font-size: 22px; font-weight: 700; color: #fafafa; }
-    window.ana .kart-alt { font-size: 15px; color: #8b8d98; }
-    .ikon-kutu { border-radius: 14px; min-width: 64px; min-height: 64px;
+    window.ana .kart-ad { font-size: 19px; font-weight: 700; color: #fafafa; }
+    window.ana .kart-alt { font-size: 13px; color: #8b8d98; }
+    .ikon-kutu { border-radius: 12px; min-width: 52px; min-height: 52px;
                  background-color: #1f2026; }
     .ikon-google { background-color: #ffffff; }
-    .google-g { font-size: 36px; font-weight: 900; }
+    .google-g { font-size: 28px; font-weight: 900; }
     window.ana .rozet {
         background-color: #dc2626; color: #ffffff; border-radius: 8px;
-        padding: 3px 10px; font-size: 13px; font-weight: 800; letter-spacing: 1px;
+        padding: 2px 8px; font-size: 11px; font-weight: 800; letter-spacing: 1px;
     }
     button.ekle { border: 2px dashed #3a3d47; background-color: transparent; }
     button.silinecek { border: 2px solid #ef4444; background-color: #1f1214; }
@@ -221,12 +221,12 @@ def css_yukle(dersler):
     button.durum-kart {
         background-color: #131418; background-image: none;
         border: 1px solid #23252c; border-radius: 18px;
-        padding: 14px 22px; box-shadow: none; min-width: 400px;
+        padding: 12px 20px; box-shadow: none; min-width: 360px;
     }
     button.durum-kart:hover { border-color: #3a3d47; }
-    window.ana .durum-ust { font-size: 14px; font-weight: 800; letter-spacing: 2px; color: #f87171; }
-    window.ana .durum-ad { font-size: 28px; font-weight: 800; }
-    window.ana .durum-alt { font-size: 16px; color: #a1a1aa; }
+    window.ana .durum-ust { font-size: 13px; font-weight: 800; letter-spacing: 2px; color: #f87171; }
+    window.ana .durum-ad { font-size: 24px; font-weight: 800; }
+    window.ana .durum-alt { font-size: 15px; color: #a1a1aa; }
     window.ana .durum-not { font-size: 15px; color: #fbbf24; }
     progressbar trough { background-color: #26272e; background-image: none;
                          min-height: 6px; border-radius: 3px; border: none; }
@@ -234,13 +234,14 @@ def css_yukle(dersler):
                            min-height: 6px; border-radius: 3px; border: none; }
 
     button.alt-buton {
-        font-size: 17px; font-weight: 600; padding: 11px 22px;
-        border-radius: 14px; color: #f4f4f5;
+        font-size: 15px; font-weight: 600; padding: 9px 18px;
+        border-radius: 12px; color: #f4f4f5;
         background-color: #131418; background-image: none;
         border: 1px solid #2a2c34; box-shadow: none;
     }
     button.alt-buton:hover { background-color: #1c1d23; border-color: #3f424c; }
     button.alt-buton:checked { background-color: #78350f; border-color: #b45309; }
+    button.alt-buton.aktif { background-color: #2a1416; border-color: #ef4444; }
     button.kapat { background-color: #450a0a; border-color: #7f1d1d; }
     button.kapat:hover { background-color: #7f1d1d; }
 
@@ -248,7 +249,7 @@ def css_yukle(dersler):
         background-color: #131418; background-image: none;
         border: 1px solid #22242b; border-radius: 10px; padding: 10px; box-shadow: none;
     }
-    button.hucre label { font-size: 17px; font-weight: 600; }
+    button.hucre label { font-size: 15px; font-weight: 600; }
     button.hucre-bugun { background-color: #1a1b21; border-color: #3f3f46; }
     button.hucre-simdi { background-color: #2a1416; border: 2px solid #ef4444; }
     button.hucre-bos label { color: #71717a; }
@@ -431,7 +432,7 @@ class AnaPencere(Gtk.ApplicationWindow):
         self._jest.connect("pressed", self._basildi)
 
         kok = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
-        for kenar, deger in (("top", 26), ("bottom", 24), ("start", 40), ("end", 40)):
+        for kenar, deger in (("top", 22), ("bottom", 20), ("start", 36), ("end", 36)):
             getattr(kok, "set_margin_" + kenar)(deger)
         self.add(kok)
 
@@ -469,9 +470,9 @@ class AnaPencere(Gtk.ApplicationWindow):
         # --- alt orta
         alt = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
         alt.set_halign(Gtk.Align.CENTER)
-        b = self._ikonlu_buton("takvim", "Ders Programı", "alt-buton")
-        b.connect("clicked", lambda *_: self.program_ac())
-        alt.pack_start(b, False, False, 0)
+        self.program_btn = self._ikonlu_buton("takvim", "Ders Programı", "alt-buton")
+        self.program_btn.connect("clicked", lambda *_: self.program_ac())
+        alt.pack_start(self.program_btn, False, False, 0)
         self.guncelle_btn = self._ikonlu_buton("yenile", "Güncellemeleri Kontrol Et", "alt-buton")
         self.guncelle_btn.connect("clicked", lambda *_: self.guncelleme_kontrol(sessiz=False))
         alt.pack_start(self.guncelle_btn, False, False, 0)
@@ -516,11 +517,15 @@ class AnaPencere(Gtk.ApplicationWindow):
 
     def _sayfa(self, ad, yon=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT):
         self.yigin.set_visible_child_full(ad, yon)
+        acik = ad == "program"
+        self.program_btn.etiket.set_text("Derslere Dön" if acik else "Ders Programı")
+        ctx = self.program_btn.get_style_context()
+        (ctx.add_class if acik else ctx.remove_class)("aktif")
 
     def _ikonlu_buton(self, ikon, metin, *siniflar):
         b = Gtk.Button()
         k = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        k.pack_start(svg_ikon(ikon, "#e4e4e7", 20), False, False, 0)
+        k.pack_start(svg_ikon(ikon, "#e4e4e7", 18), False, False, 0)
         l = etiket(metin)
         k.pack_start(l, False, False, 0)
         b.add(k)
@@ -529,9 +534,9 @@ class AnaPencere(Gtk.ApplicationWindow):
 
     def _kart(self, ikon_kutu, ad, alt, siniflar, tikla, rozet=False):
         b = Gtk.Button()
-        b.set_size_request(380, 108)
+        b.set_size_request(320, 88)
         sinif(b, "kart", *siniflar)
-        k = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=18)
+        k = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
         k.pack_start(ikon_kutu, False, False, 0)
         metin = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         metin.set_valign(Gtk.Align.CENTER)
@@ -548,7 +553,7 @@ class AnaPencere(Gtk.ApplicationWindow):
             k.pack_end(r, False, False, 0)
             b.rozet = r
         else:
-            ok = svg_ikon("ok", "#52525b", 22)
+            ok = svg_ikon("ok", "#52525b", 18)
             ok.set_valign(Gtk.Align.CENTER)
             k.pack_end(ok, False, False, 0)
         b.add(k)
@@ -564,19 +569,19 @@ class AnaPencere(Gtk.ApplicationWindow):
         return kutu
 
     def _izgara(self, sutun):
-        f = Gtk.FlowBox()
-        f.set_selection_mode(Gtk.SelectionMode.NONE)
-        f.set_homogeneous(True)
-        f.set_max_children_per_line(sutun)
-        f.set_min_children_per_line(2)
-        f.set_row_spacing(18)
-        f.set_column_spacing(18)
-        f.set_halign(Gtk.Align.CENTER)
-        f.set_valign(Gtk.Align.CENTER)
+        g = Gtk.Grid(row_spacing=14, column_spacing=14,
+                     row_homogeneous=True, column_homogeneous=True)
+        g.set_halign(Gtk.Align.CENTER)
+        g.set_valign(Gtk.Align.CENTER)
+        g.sutun = sutun
         sw = Gtk.ScrolledWindow()
         sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        sw.add(f)
-        return sw, f
+        sw.add(g)
+        return sw, g
+
+    def _ekle(self, izgara, w):
+        n = len(izgara.get_children())
+        izgara.attach(w, n % izgara.sutun, n // izgara.sutun, 1, 1)
 
     def _bosalt(self, kap):
         for c in kap.get_children():
@@ -671,11 +676,11 @@ class AnaPencere(Gtk.ApplicationWindow):
         for d in self.dersler:
             n = len(self._ders_uygulamalari(d))
             alt = ("%d uygulama  ·  Google" % n) if n else "Google ve uygulama ekle"
-            kutu = self._ikon_kutu(svg_ikon(d["id"], d.get("renk", "#ffffff"), 34), "ikon-" + d["id"])
+            kutu = self._ikon_kutu(svg_ikon(d["id"], d.get("renk", "#ffffff"), 28), "ikon-" + d["id"])
             kart = self._kart(kutu, d["ad"], alt, ["renk-" + d["id"]],
                               lambda d=d: self.ders_ac(d), rozet=True)
             self.ders_kartlari[d["id"]] = kart
-            self.ana_izgara.add(kart)
+            self._ekle(self.ana_izgara, kart)
         self.ana_izgara.show_all()
         self._simdiki_isaretle()
 
@@ -742,14 +747,14 @@ class AnaPencere(Gtk.ApplicationWindow):
             alt = {"info": "Uygulama", "info_uri": "Uygulama", "klasor": "Klasör",
                    "dosya": "Dosya", "komut": "Uygulama", "url": "Web sitesi"}.get(
                        r[0] if r else None, "İlk açılışta yeri seçilecek")
-            self.uyg_izgara.add(self._kart(kutu, e["ad"], alt, ["renk-" + ders["id"]] + sil,
+            self._ekle(self.uyg_izgara, self._kart(kutu, e["ad"], alt, ["renk-" + ders["id"]] + sil,
                                            lambda e=e: self._oge_tikla(ders, e)))
         if not self.duzenle:
             g = etiket('<span foreground="#4285F4">G</span>', "google-g", markup=True)
-            self.uyg_izgara.add(self._kart(self._ikon_kutu(g, "ikon-google"), "Google'da Ara",
+            self._ekle(self.uyg_izgara, self._kart(self._ikon_kutu(g, "ikon-google"), "Google'da Ara",
                                            "Google Chrome ile açılır", [], self._google_ac))
-            arti = self._ikon_kutu(svg_ikon("ekle", "#a1a1aa", 30))
-            self.uyg_izgara.add(self._kart(arti, "Ekle", "Uygulama, klasör veya dosya",
+            arti = self._ikon_kutu(svg_ikon("ekle", "#a1a1aa", 24))
+            self._ekle(self.uyg_izgara, self._kart(arti, "Ekle", "Uygulama, klasör veya dosya",
                                            ["ekle"], self._oge_ekle))
         self.uyg_izgara.show_all()
 
@@ -789,16 +794,16 @@ class AnaPencere(Gtk.ApplicationWindow):
     def _oge_ikonu(self, e, r):
         if r and r[0] == "info" and r[1].get_icon():
             img = Gtk.Image.new_from_gicon(r[1].get_icon(), Gtk.IconSize.DIALOG)
-            img.set_pixel_size(44)
+            img.set_pixel_size(36)
             return img
         ad = e.get("simge")
         if ad and Gtk.IconTheme.get_default().has_icon(ad):
             img = Gtk.Image.new_from_icon_name(ad, Gtk.IconSize.DIALOG)
-            img.set_pixel_size(44)
+            img.set_pixel_size(36)
             return img
         tur = r[0] if r else None
         return svg_ikon({"klasor": "klasor", "dosya": "dosya", "url": "web"}.get(tur, "uygulama"),
-                        "#d4d4d8", 32)
+                        "#d4d4d8", 26)
 
     def _baglam(self):
         return Gdk.Display.get_default().get_app_launch_context()
@@ -950,6 +955,9 @@ class AnaPencere(Gtk.ApplicationWindow):
 
     # ------------------------------------------------------------ ders programı
     def program_ac(self):
+        if self.yigin.get_visible_child_name() == "program":
+            self.ana_sayfaya_don()  # ikinci basış: geri dön
+            return
         self._bosalt(self.program_kutu)
         self.program_kutu.pack_start(
             self._baslik_satiri(etiket("Haftalık Ders Programı", "sayfa-baslik")), False, False, 0)
@@ -976,7 +984,7 @@ class AnaPencere(Gtk.ApplicationWindow):
                 if oge and self.program.not_(oge):
                     ad += "  *"
                 h = sinif(Gtk.Button(label=ad), "hucre")
-                h.set_size_request(215, 52)
+                h.set_size_request(190, 46)
                 if g == bugun:
                     sinif(h, "hucre-bugun")
                 if simdiki == (g, i):
