@@ -1,15 +1,9 @@
 {
   "dersler": [
     {"id": "inkilap", "ad": "İnkılap Tarihi", "renk": "#ef4444", "uygulamalar": []},
-    {"id": "gorsel", "ad": "Görsel Sanatlar", "renk": "#ec4899", "uygulamalar": [
-      {"ad": "Tux Paint", "simge": "tuxpaint", "adaylar": ["tuxpaint.desktop"], "komut": "tuxpaint"}
-    ]},
-    {"id": "matematik", "ad": "Matematik", "renk": "#3b82f6", "uygulamalar": [
-      {"ad": "GeoGebra", "simge": "geogebra", "adaylar": ["geogebra.desktop", "org.geogebra.GeoGebra.desktop", "geogebra-classic.desktop"], "komut": "geogebra"}
-    ]},
-    {"id": "fen", "ad": "Fen Bilimleri", "renk": "#22c55e", "uygulamalar": [
-      {"ad": "Stellarium", "simge": "stellarium", "adaylar": ["org.stellarium.Stellarium.desktop", "stellarium.desktop"], "komut": "stellarium"}
-    ]},
+    {"id": "gorsel", "ad": "Görsel Sanatlar", "renk": "#ec4899", "uygulamalar": []},
+    {"id": "matematik", "ad": "Matematik", "renk": "#3b82f6", "uygulamalar": []},
+    {"id": "fen", "ad": "Fen Bilimleri", "renk": "#22c55e", "uygulamalar": []},
     {"id": "din", "ad": "Din Kültürü", "renk": "#14b8a6", "uygulamalar": []},
     {"id": "turkce", "ad": "Türkçe", "renk": "#f97316", "uygulamalar": []},
     {"id": "muzik", "ad": "Müzik", "renk": "#a855f7", "uygulamalar": []},

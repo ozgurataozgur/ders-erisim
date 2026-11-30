@@ -32,7 +32,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib, Pango  # noqa: E402
 
 APP_ID = "tr.etap.DersErisim"
-SURUM = "1.5.0"
+SURUM = "1.5.1"
 PAYLASIM = "/usr/share/ders-erisim"
 BURASI = os.path.dirname(os.path.abspath(__file__))
 KULLANICI_KLASORU = os.path.join(GLib.get_user_config_dir(), "ders-erisim")
