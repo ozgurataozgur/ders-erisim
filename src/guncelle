@@ -13,10 +13,12 @@ Güvenlik: Hiçbir argüman almaz. Adresi yalnızca root'a ait
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 
 AYAR = "/etc/ders-erisim/guncelleme.json"
@@ -24,9 +26,40 @@ PAKET = "ders-erisim"
 
 
 def indir(adres, zaman=30):
-    istek = urllib.request.Request(adres, headers={"User-Agent": "ders-erisim-guncelle",
-                                                   "Cache-Control": "no-cache"})
+    istek = urllib.request.Request(adres, headers={
+        "User-Agent": "ders-erisim-guncelle", "Cache-Control": "no-cache",
+        "Accept": "application/vnd.github+json, application/json"})
     return urllib.request.urlopen(istek, timeout=zaman)
+
+
+def _json(adres):
+    with indir(adres) as y:
+        return json.loads(y.read().decode("utf-8"))
+
+
+def _surum(s):
+    return tuple(int(x) for x in re.findall(r"\d+", str(s)))
+
+
+def en_yeni_bilgi(adres):
+    """GitHub'ın 'latest' yönlendirmesi bazen eski kalıyor; API'den gerçek
+    son etiketi de sorup en yeni sürüm bilgisini seçer."""
+    adaylar, son_hata = [], None
+    m = re.search(r"github\.com/([^/]+/[^/]+)/releases", adres)
+    if m:
+        try:
+            etiket = _json("https://api.github.com/repos/%s/releases/latest" % m.group(1))["tag_name"]
+            adaylar.append(_json("https://github.com/%s/releases/download/%s/surum.json"
+                                 % (m.group(1), etiket)))
+        except Exception as hata:  # noqa: BLE001
+            son_hata = hata
+    try:
+        adaylar.append(_json("%s%st=%d" % (adres, "&" if "?" in adres else "?", time.time())))
+    except Exception as hata:  # noqa: BLE001
+        son_hata = hata
+    if not adaylar:
+        raise son_hata or RuntimeError("sürüm bilgisi alınamadı")
+    return max(adaylar, key=lambda b: _surum(b.get("surum", "0")))
 
 
 def main():
@@ -41,8 +74,7 @@ def main():
     if not adres.startswith("https://"):
         return 3
     try:
-        with indir(adres) as y:
-            bilgi = json.loads(y.read().decode("utf-8"))
+        bilgi = en_yeni_bilgi(adres)
         deb_adres = bilgi["deb"]
         ozet = bilgi["sha256"].strip().lower()
     except Exception as hata:  # noqa: BLE001
