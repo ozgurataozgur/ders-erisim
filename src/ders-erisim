@@ -30,7 +30,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib, Pango  # noqa: E402
 
 APP_ID = "tr.etap.DersErisim"
-SURUM = "1.1.2"
+SURUM = "1.2.0"
 PAYLASIM = "/usr/share/ders-erisim"
 BURASI = os.path.dirname(os.path.abspath(__file__))
 KULLANICI_KLASORU = os.path.join(GLib.get_user_config_dir(), "ders-erisim")
@@ -178,103 +178,146 @@ def svg_ikon(ad, renk, boyut):
 
 def css_yukle(dersler):
     css = """
+    window.ana label, window.ana button {
+        font-family: "Inter", "Noto Sans", "Cantarell", "Ubuntu", sans-serif;
+    }
     window.ana {
-        background-color: #08080a;
-        background-image: linear-gradient(180deg, #0e0f13 0%, #08080a 60%, #060607 100%);
+        background-color: #07070a;
+        background-image:
+            radial-gradient(circle at 0% 0%, rgba(239,68,68,0.15), rgba(0,0,0,0) 42%),
+            radial-gradient(circle at 100% 100%, rgba(59,130,246,0.13), rgba(0,0,0,0) 48%),
+            linear-gradient(180deg, #0c0c11 0%, #060608 100%);
     }
     window.ana label { color: #f4f4f5; }
-    window.ana scrolledwindow, window.ana viewport, window.ana stack,
-    window.ana flowbox, window.ana flowboxchild, window.ana grid {
+    window.ana scrolledwindow, window.ana viewport, window.ana stack, window.ana grid {
         background-color: transparent; background-image: none; border: none;
     }
-    window.ana flowboxchild { padding: 0; }
 
-    .saat { font-size: 62px; font-weight: 700; letter-spacing: -2px; }
-    .tarih { font-size: 17px; color: #a1a1aa; }
-    .selam { font-size: 32px; font-weight: 800; }
-    window.ana .altbaslik { font-size: 18px; color: #a1a1aa; }
-    .sayfa-baslik { font-size: 28px; font-weight: 800; }
-    window.ana .ipucu { font-size: 16px; color: #71717a; }
-    .ikon-harf { font-size: 30px; font-weight: 800; }
+    .saat { font-size: 66px; font-weight: 300; letter-spacing: -1px; }
+    window.ana .tarih { font-size: 16px; color: #a1a1aa; }
+    .selam { font-size: 30px; font-weight: 700; }
+    window.ana .altbaslik { font-size: 17px; color: #8b8d98; }
+    .sayfa-baslik { font-size: 26px; font-weight: 700; }
+    window.ana .ipucu { font-size: 14px; color: #71717a; }
+    window.ana .bolum { font-size: 12px; font-weight: 800; letter-spacing: 3px; color: #71717a; }
+    .ikon-harf { font-size: 24px; font-weight: 800; }
 
     button.kart {
-        background-color: #131418; background-image: none;
-        border: 1px solid #23252c; border-radius: 16px;
-        padding: 12px 16px; box-shadow: none;
-        transition: background-color 120ms, border-color 120ms;
+        background-color: rgba(255,255,255,0.035);
+        background-image: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.012));
+        border: 1px solid rgba(255,255,255,0.08); border-radius: 20px;
+        padding: 12px 16px;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05);
+        transition: all 160ms ease-out;
     }
-    button.kart:hover { background-color: #191a20; border-color: #3a3d47; }
-    button.kart:active { background-color: #202128; }
-    window.ana .kart-ad { font-size: 19px; font-weight: 700; color: #fafafa; }
+    button.kart:hover { background-color: rgba(255,255,255,0.065);
+                        border-color: rgba(255,255,255,0.18); }
+    button.kart:active { background-color: rgba(255,255,255,0.10); }
+    window.ana .kart-ad { font-size: 18px; font-weight: 700; color: #fafafa; }
     window.ana .kart-alt { font-size: 13px; color: #8b8d98; }
-    .ikon-kutu { border-radius: 12px; min-width: 52px; min-height: 52px;
-                 background-color: #1f2026; }
-    .ikon-google { background-color: #ffffff; }
-    .google-g { font-size: 28px; font-weight: 900; }
+    .ikon-kutu { border-radius: 14px; min-width: 50px; min-height: 50px;
+                 background-color: rgba(255,255,255,0.07);
+                 border: 1px solid rgba(255,255,255,0.06); }
+    .ikon-google { background-color: #ffffff; border: none; }
+    .google-g { font-size: 27px; font-weight: 900; }
     window.ana .rozet {
-        background-color: #dc2626; color: #ffffff; border-radius: 8px;
-        padding: 2px 8px; font-size: 11px; font-weight: 800; letter-spacing: 1px;
+        background-color: #dc2626;
+        background-image: linear-gradient(135deg, #f87171, #dc2626);
+        color: #ffffff; border-radius: 999px;
+        padding: 2px 9px; font-size: 10px; font-weight: 800; letter-spacing: 1.5px;
     }
-    button.ekle { border: 2px dashed #3a3d47; background-color: transparent; }
-    button.silinecek { border: 2px solid #ef4444; background-color: #1f1214; }
+    button.ekle { border: 1px dashed rgba(255,255,255,0.22); background-color: transparent;
+                  background-image: none; box-shadow: none; }
+    button.silinecek { border: 1px solid #ef4444; background-color: rgba(239,68,68,0.10); }
 
     button.durum-kart {
-        background-color: #131418; background-image: none;
-        border: 1px solid #23252c; border-radius: 18px;
-        padding: 12px 20px; box-shadow: none; min-width: 360px;
+        background-color: rgba(255,255,255,0.035);
+        background-image: linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.012));
+        border: 1px solid rgba(255,255,255,0.08); border-radius: 20px;
+        padding: 12px 20px; min-width: 360px;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05);
     }
-    button.durum-kart:hover { border-color: #3a3d47; }
-    window.ana .durum-ust { font-size: 13px; font-weight: 800; letter-spacing: 2px; color: #f87171; }
-    window.ana .durum-ad { font-size: 24px; font-weight: 800; }
-    window.ana .durum-alt { font-size: 15px; color: #a1a1aa; }
-    window.ana .durum-not { font-size: 15px; color: #fbbf24; }
-    progressbar trough { background-color: #26272e; background-image: none;
-                         min-height: 6px; border-radius: 3px; border: none; }
-    progressbar progress { background-color: #ef4444; background-image: none;
-                           min-height: 6px; border-radius: 3px; border: none; }
+    button.durum-kart:hover { border-color: rgba(255,255,255,0.18); }
+    window.ana .durum-ust { font-size: 12px; font-weight: 800; letter-spacing: 2px; color: #f87171; }
+    window.ana .durum-ad { font-size: 23px; font-weight: 700; }
+    window.ana .durum-alt { font-size: 14px; color: #a1a1aa; }
+    window.ana .durum-not { font-size: 14px; color: #fbbf24; }
+    progressbar trough { background-color: rgba(255,255,255,0.08); background-image: none;
+                         min-height: 5px; border-radius: 3px; border: none; }
+    progressbar progress { background-color: #ef4444;
+                           background-image: linear-gradient(90deg, #f97316, #ef4444);
+                           min-height: 5px; border-radius: 3px; border: none; }
 
     button.alt-buton {
-        font-size: 15px; font-weight: 600; padding: 9px 18px;
-        border-radius: 12px; color: #f4f4f5;
-        background-color: #131418; background-image: none;
-        border: 1px solid #2a2c34; box-shadow: none;
+        font-size: 15px; font-weight: 600; padding: 8px 16px;
+        border-radius: 14px; color: #f4f4f5;
+        background-color: rgba(255,255,255,0.05); background-image: none;
+        border: 1px solid rgba(255,255,255,0.10); box-shadow: none;
     }
-    button.alt-buton:hover { background-color: #1c1d23; border-color: #3f424c; }
-    button.alt-buton:checked { background-color: #78350f; border-color: #b45309; }
-    button.alt-buton.aktif { background-color: #2a1416; border-color: #ef4444; }
-    button.kapat { background-color: #450a0a; border-color: #7f1d1d; }
-    button.kapat:hover { background-color: #7f1d1d; }
+    button.alt-buton:hover { background-color: rgba(255,255,255,0.10); }
+    button.alt-buton:checked { background-color: rgba(245,158,11,0.22); border-color: #f59e0b; }
+
+    .dok {
+        background-color: rgba(255,255,255,0.045);
+        border: 1px solid rgba(255,255,255,0.09); border-radius: 22px;
+        padding: 6px;
+        box-shadow: 0 12px 32px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.05);
+    }
+    button.dok-buton {
+        background-color: transparent; background-image: none; border: none; box-shadow: none;
+        border-radius: 16px; padding: 9px 18px; font-size: 15px; font-weight: 600;
+    }
+    button.dok-buton label { color: #e4e4e7; }
+    button.dok-buton:hover { background-color: rgba(255,255,255,0.08); }
+    button.dok-buton.aktif { background-color: rgba(239,68,68,0.18); }
+    button.dok-buton.kapat label { color: #fca5a5; }
+    button.dok-buton.kapat:hover { background-color: rgba(239,68,68,0.20); }
+    .dok-ayrac { background-color: rgba(255,255,255,0.10); min-width: 1px;
+                 margin-top: 8px; margin-bottom: 8px; }
 
     button.hucre {
-        background-color: #131418; background-image: none;
-        border: 1px solid #22242b; border-radius: 10px; padding: 10px; box-shadow: none;
+        background-color: rgba(255,255,255,0.035); background-image: none;
+        border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 8px;
+        box-shadow: none;
     }
+    button.hucre:hover { background-color: rgba(255,255,255,0.07); }
     button.hucre label { font-size: 15px; font-weight: 600; }
-    button.hucre-bugun { background-color: #1a1b21; border-color: #3f3f46; }
-    button.hucre-simdi { background-color: #2a1416; border: 2px solid #ef4444; }
-    button.hucre-bos label { color: #71717a; }
-    window.ana .gun-baslik { font-size: 18px; font-weight: 800; color: #d4d4d8; }
+    button.hucre-bugun { background-color: rgba(255,255,255,0.07); border-color: rgba(255,255,255,0.16); }
+    button.hucre-simdi { background-color: rgba(239,68,68,0.16); border: 1px solid #ef4444;
+                         box-shadow: 0 0 18px rgba(239,68,68,0.30); }
+    button.hucre-bos label { color: #52525b; }
+    window.ana .gun-baslik { font-size: 13px; font-weight: 800; letter-spacing: 2px; color: #a1a1aa; }
     window.ana .gun-bugun { color: #f87171; }
-    window.ana .saat-hucre { font-size: 15px; color: #a1a1aa; }
-    window.ana .ara-hucre { font-size: 13px; color: #52525b; }
-    .not-kutu { background-color: #1c1917; border-left: 4px solid #f59e0b;
-                border-radius: 10px; padding: 14px 18px; }
-    window.ana .not-metin { font-size: 18px; color: #fde68a; }
+    window.ana .saat-hucre { font-size: 14px; color: #8b8d98; }
+    window.ana .ara-hucre { font-size: 12px; letter-spacing: 1px; color: #52525b; }
+    .not-kutu { background-color: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.25);
+                border-radius: 14px; padding: 12px 18px; }
+    window.ana .not-metin { font-size: 16px; color: #fde68a; }
 
     .kirmizi-cizgi { background-color: #e30a17; min-height: 4px; min-width: 90px; }
-    window.ana .soz { font-family: serif; font-size: 42px; font-style: italic; color: #fafafa; }
-    window.ana .soz-imza { font-size: 22px; font-weight: 800; letter-spacing: 3px; color: #f87171; }
-    window.ana .soz-ipucu { font-size: 15px; color: #52525b; }
+    window.ana .soz { font-family: serif; font-size: 40px; font-style: italic; color: #fafafa; }
+    window.ana .soz-imza { font-size: 20px; font-weight: 800; letter-spacing: 4px; color: #f87171; }
+    window.ana .soz-ipucu { font-size: 14px; color: #52525b; }
     """
     for d in dersler:
         r = d.get("renk", "#3b82f6")
         rr, gg, bb = _rgb(r)
-        css += (".ikon-%s { background-color: rgba(%d,%d,%d,0.14); }\n"
-                "button.renk-%s:hover { border-color: rgba(%d,%d,%d,0.55); }\n"
-                "button.renk-%s.simdi { border: 2px solid %s; background-color: rgba(%d,%d,%d,0.08); }\n"
-                % (d["id"], rr, gg, bb, d["id"], rr, gg, bb, d["id"], r, rr, gg, bb))
+        acik, koyu = _karistir(r, (255, 255, 255), 0.25), _karistir(r, (0, 0, 0), 0.30)
+        i = d["id"]
+        css += (
+            ".ikon-%s { background-color: %s; border: none;"
+            " background-image: linear-gradient(135deg, %s, %s);"
+            " box-shadow: 0 6px 16px rgba(%d,%d,%d,0.35); }\n" % (i, r, acik, koyu, rr, gg, bb)
+            + "button.renk-%s:hover { border-color: rgba(%d,%d,%d,0.55);"
+              " box-shadow: 0 10px 30px rgba(%d,%d,%d,0.18); }\n" % (i, rr, gg, bb, rr, gg, bb)
+            + "button.renk-%s.simdi { border: 1px solid %s; background-color: rgba(%d,%d,%d,0.10);"
+              " box-shadow: 0 0 0 1px %s, 0 10px 34px rgba(%d,%d,%d,0.32); }\n"
+              % (i, r, rr, gg, bb, r, rr, gg, bb))
     saglayici = Gtk.CssProvider()
-    saglayici.load_from_data(css.encode("utf-8"))
+    try:
+        saglayici.load_from_data(css.encode("utf-8"))
+    except GLib.Error as hata:  # bir kural desteklenmezse uygulama çökmesin
+        print("CSS uyarısı:", hata.message, file=sys.stderr)
     Gtk.StyleContext.add_provider_for_screen(
         Gdk.Screen.get_default(), saglayici, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
@@ -448,7 +491,8 @@ class AnaPencere(Gtk.ApplicationWindow):
 
         selam_kutu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         selam_kutu.set_valign(Gtk.Align.CENTER)
-        selam_kutu.pack_start(etiket("Merhaba, hoş geldiniz", "selam"), False, False, 0)
+        self.selam = etiket("Merhaba", "selam")
+        selam_kutu.pack_start(self.selam, False, False, 0)
         self.altbaslik = etiket("Erişmek istediğiniz dersi seçin", "altbaslik")
         selam_kutu.pack_start(self.altbaslik, False, False, 0)
         ust.set_center_widget(selam_kutu)
@@ -458,7 +502,7 @@ class AnaPencere(Gtk.ApplicationWindow):
         # --- orta: sayfalar
         self.yigin = Gtk.Stack()
         self.yigin.set_transition_duration(450)
-        self.ana_izgara_sw, self.ana_izgara = self._izgara(3)
+        self.ana_izgara_sw, self.ana_izgara = self._izgara(3, "DERSLER")
         self.yigin.add_named(self.ana_izgara_sw, "ana")
         self.yigin.add_named(self._ders_sayfasi(), "ders")
         self.program_kutu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
@@ -468,15 +512,17 @@ class AnaPencere(Gtk.ApplicationWindow):
         self._ana_doldur()
 
         # --- alt orta
-        alt = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        alt = sinif(Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4), "dok")
         alt.set_halign(Gtk.Align.CENTER)
-        self.program_btn = self._ikonlu_buton("takvim", "Ders Programı", "alt-buton")
+        self.program_btn = self._ikonlu_buton("takvim", "Ders Programı", "dok-buton")
         self.program_btn.connect("clicked", lambda *_: self.program_ac())
         alt.pack_start(self.program_btn, False, False, 0)
-        self.guncelle_btn = self._ikonlu_buton("yenile", "Güncellemeleri Kontrol Et", "alt-buton")
+        alt.pack_start(sinif(Gtk.Box(), "dok-ayrac"), False, False, 0)
+        self.guncelle_btn = self._ikonlu_buton("yenile", "Güncellemeleri Kontrol Et", "dok-buton")
         self.guncelle_btn.connect("clicked", lambda *_: self.guncelleme_kontrol(sessiz=False))
         alt.pack_start(self.guncelle_btn, False, False, 0)
-        b = self._ikonlu_buton("kapat", "Uygulamayı Kapat", "alt-buton", "kapat")
+        alt.pack_start(sinif(Gtk.Box(), "dok-ayrac"), False, False, 0)
+        b = self._ikonlu_buton("kapat", "Uygulamayı Kapat", "dok-buton", "kapat")
         b.connect("clicked", lambda *_: self.uyg.quit())
         alt.pack_start(b, False, False, 0)
         kok.pack_end(alt, False, False, 0)
@@ -568,15 +614,19 @@ class AnaPencere(Gtk.ApplicationWindow):
         kutu.set_center_widget(icerik)
         return kutu
 
-    def _izgara(self, sutun):
+    def _izgara(self, sutun, baslik=""):
         g = Gtk.Grid(row_spacing=14, column_spacing=14,
                      row_homogeneous=True, column_homogeneous=True)
-        g.set_halign(Gtk.Align.CENTER)
-        g.set_valign(Gtk.Align.CENTER)
         g.sutun = sutun
+        kap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        kap.set_halign(Gtk.Align.CENTER)
+        kap.set_valign(Gtk.Align.CENTER)
+        g.baslik = etiket(baslik, "bolum", x=0)
+        kap.pack_start(g.baslik, False, False, 0)
+        kap.pack_start(g, False, False, 0)
         sw = Gtk.ScrolledWindow()
         sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        sw.add(g)
+        sw.add(kap)
         return sw, g
 
     def _ekle(self, izgara, w):
@@ -628,6 +678,8 @@ class AnaPencere(Gtk.ApplicationWindow):
     def _saniyelik(self):
         simdi = datetime.datetime.now()
         self.saat.set_text(simdi.strftime("%H:%M"))
+        self.selam.set_text("Günaydın" if simdi.hour < 12 else
+                            "İyi günler" if simdi.hour < 18 else "İyi akşamlar")
         self.tarih.set_text("%d %s %d, %s" % (simdi.day, AYLAR[simdi.month - 1],
                                               simdi.year, GUNLER[simdi.weekday()]))
         d = self.program.durum(simdi)
@@ -675,8 +727,8 @@ class AnaPencere(Gtk.ApplicationWindow):
         self.ders_kartlari = {}
         for d in self.dersler:
             n = len(self._ders_uygulamalari(d))
-            alt = ("%d uygulama  ·  Google" % n) if n else "Google ve uygulama ekle"
-            kutu = self._ikon_kutu(svg_ikon(d["id"], d.get("renk", "#ffffff"), 28), "ikon-" + d["id"])
+            alt = ("%d uygulama  ·  Google" % n) if n else "Google"
+            kutu = self._ikon_kutu(svg_ikon(d["id"], "#ffffff", 26), "ikon-" + d["id"])
             kart = self._kart(kutu, d["ad"], alt, ["renk-" + d["id"]],
                               lambda d=d: self.ders_ac(d), rozet=True)
             self.ders_kartlari[d["id"]] = kart
@@ -707,7 +759,7 @@ class AnaPencere(Gtk.ApplicationWindow):
         v.pack_start(bas, False, False, 0)
         self.ipucu = etiket("", "ipucu", x=0)
         v.pack_start(self.ipucu, False, False, 0)
-        sw, self.uyg_izgara = self._izgara(3)
+        sw, self.uyg_izgara = self._izgara(3, "UYGULAMALAR")
         v.pack_start(sw, True, True, 0)
         return v
 
