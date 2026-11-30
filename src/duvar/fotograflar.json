@@ -1,0 +1,82 @@
+[
+ {
+  "dosya": "turkiye-kapadokya.jpg",
+  "kategori": "turkiye",
+  "ad": "Kapadokya",
+  "kaynak": "https://commons.wikimedia.org/wiki/File:Hot_air_balloons_over_valleys_near_G%C3%B6reme,_Cappadocia_at_dawn.JPG",
+  "yazar": "MusikAnimal",
+  "lisans": "CC BY-SA 4.0"
+ },
+ {
+  "dosya": "turkiye-pamukkale.jpg",
+  "kategori": "turkiye",
+  "ad": "Pamukkale",
+  "kaynak": "https://commons.wikimedia.org/wiki/File:Travertine_terraces_-_Pamukkale,_Denizli_Province,_Turkey_-_October_6,_2025.jpg",
+  "yazar": "Giorgio Galeotti",
+  "lisans": "CC BY-SA 4.0"
+ },
+ {
+  "dosya": "turkiye-istanbul.jpg",
+  "kategori": "turkiye",
+  "ad": "İstanbul",
+  "kaynak": "https://commons.wikimedia.org/wiki/File:Modern_Istanbul_skyline_at_sunset.jpg",
+  "yazar": "Ben Morlok",
+  "lisans": "CC BY-SA 2.0"
+ },
+ {
+  "dosya": "turkiye-uzungol.jpg",
+  "kategori": "turkiye",
+  "ad": "Uzungöl",
+  "kaynak": "https://commons.wikimedia.org/wiki/File:Uzung%C3%B6l,_Trabzon_2014.jpg",
+  "yazar": "Hamdigumus",
+  "lisans": "CC0"
+ },
+ {
+  "dosya": "turkiye-oludeniz.jpg",
+  "kategori": "turkiye",
+  "ad": "Ölüdeniz",
+  "kaynak": "https://commons.wikimedia.org/wiki/File:Panorama_to_%C3%96l%C3%BCdeniz_beach_from_an_unusual_angle_of_view_2.jpg",
+  "yazar": "Maksym Bespalov",
+  "lisans": "CC BY-SA 4.0"
+ },
+ {
+  "dosya": "ataturk-frak.jpg",
+  "kategori": "ataturk",
+  "ad": "Atatürk",
+  "kaynak": "https://commons.wikimedia.org/wiki/File:Atat%C3%BCrk_in_white_tie.jpg",
+  "yazar": "Photographer is unknownEdited by .dsm.",
+  "lisans": "Public domain"
+ },
+ {
+  "dosya": "ataturk-1930.jpg",
+  "kategori": "ataturk",
+  "ad": "Atatürk, 1930'lar",
+  "kaynak": "https://commons.wikimedia.org/wiki/File:Atat%C3%BCrk1930syk.jpg",
+  "yazar": "Unknown authorUnknown author",
+  "lisans": "Public domain"
+ },
+ {
+  "dosya": "ataturk-gazi.jpg",
+  "kategori": "ataturk",
+  "ad": "Gazi Mustafa Kemal",
+  "kaynak": "https://commons.wikimedia.org/wiki/File:Ghazi_Moustapha_Kemal_Pasha_LCCN2014716853_(cropped).jpg",
+  "yazar": "Bain News Service, publisher",
+  "lisans": "Public domain"
+ },
+ {
+  "dosya": "ataturk-harf.jpg",
+  "kategori": "ataturk",
+  "ad": "Harf Devrimi",
+  "kaynak": "https://commons.wikimedia.org/wiki/File:Mustafa_Kemal_harf_devriminde.jpg",
+  "yazar": "Presidency of the Republic of Turkey",
+  "lisans": "Public domain"
+ },
+ {
+  "dosya": "ataturk-kemal-pasa.jpg",
+  "kategori": "ataturk",
+  "ad": "Kemal Paşa",
+  "kaynak": "https://commons.wikimedia.org/wiki/File:Kemal_Pacha_(Mustafa_Kemal_Atat%C3%BCrk)_-_btv1b530466803.jpg",
+  "yazar": "Agence Rol. Agence photographique (commanditaire)",
+  "lisans": "Public domain"
+ }
+]

@@ -30,7 +30,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib, Pango  # noqa: E402
 
 APP_ID = "tr.etap.DersErisim"
-SURUM = "1.2.1"
+SURUM = "1.3.0"
 PAYLASIM = "/usr/share/ders-erisim"
 BURASI = os.path.dirname(os.path.abspath(__file__))
 KULLANICI_KLASORU = os.path.join(GLib.get_user_config_dir(), "ders-erisim")
@@ -92,6 +92,8 @@ IKONLAR = {
     "geri": '<path d="M15 5l-7 7 7 7"/>',
     "kalem": '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     "ok": '<path d="M9 5l7 7-7 7"/>',
+    "resim": '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/>'
+             '<path d="M21 16l-5-5-9 9"/>',
 }
 
 
@@ -112,7 +114,7 @@ def veriyi_yukle():
 
 
 def ayari_yukle():
-    ayar = {"eklenen": {}, "konumlar": {}, "gizlenen": {}}
+    ayar = {"eklenen": {}, "konumlar": {}, "gizlenen": {}, "duvar": "", "duvarlar": []}
     try:
         with open(KULLANICI_AYAR, encoding="utf-8") as f:
             ayar.update(json.load(f))
@@ -326,6 +328,20 @@ def css_yukle(dersler):
                 border-radius: 14px; padding: 12px 18px; }
     window.ana .not-metin { font-size: 16px; color: #fde68a; }
 
+    button.duvar-kart { background-color: transparent; background-image: none; box-shadow: none;
+                        border: 2px solid transparent; border-radius: 16px; padding: 6px; }
+    button.duvar-kart:hover { background-color: rgba(255,255,255,0.06); }
+    button.duvar-kart.secili { border-color: #ef4444; background-color: rgba(239,68,68,0.12); }
+    .duvar-ekle { border: 1px dashed rgba(255,255,255,0.25); border-radius: 10px; }
+    .varsayilan-onizleme {
+        border: 1px solid rgba(255,255,255,0.10); border-radius: 10px;
+        background-image:
+            radial-gradient(circle at 0% 0%, rgba(239,68,68,0.40), rgba(0,0,0,0) 55%),
+            radial-gradient(circle at 100% 100%, rgba(59,130,246,0.35), rgba(0,0,0,0) 60%),
+            linear-gradient(180deg, #0c0c11, #060608);
+    }
+    window.ana .duvar-ad { font-size: 14px; font-weight: 600; color: #d4d4d8; }
+
     .kirmizi-cizgi { background-color: #e30a17; min-height: 4px; min-width: 90px; }
     window.ana .soz { font-family: serif; font-size: 40px; font-style: italic; color: #fafafa; }
     window.ana .soz-imza { font-size: 20px; font-weight: 800; letter-spacing: 4px; color: #f87171; }
@@ -500,6 +516,11 @@ class AnaPencere(Gtk.ApplicationWindow):
         self.connect("window-state-event", self._durum_degisti)
         self.connect("key-press-event", lambda *_: self._dokunuldu() and False)
         css_yukle(self.dersler)
+        self.duvar_css = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), self.duvar_css,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
+        self._duvari_uygula(self.ayar.get("duvar", ""))
 
         # Her dokunuşu, düğmelerden önce yakala (bekleme sayacı + koruyucuyu kapatma)
         self._jest = Gtk.GestureMultiPress.new(self)
@@ -540,6 +561,8 @@ class AnaPencere(Gtk.ApplicationWindow):
         self.program_kutu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
         self.yigin.add_named(self.program_kutu, "program")
         self.yigin.add_named(self._koruyucu_sayfasi(), "koruyucu")
+        self.duvar_kutu = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.yigin.add_named(self.duvar_kutu, "duvar")
         kok.pack_start(self.yigin, True, True, 0)
         self._ana_doldur()
 
@@ -549,6 +572,10 @@ class AnaPencere(Gtk.ApplicationWindow):
         self.program_btn = self._ikonlu_buton("takvim", "Ders Programı", "dok-buton")
         self.program_btn.connect("clicked", lambda *_: self.program_ac())
         alt.pack_start(self.program_btn, False, False, 0)
+        alt.pack_start(sinif(Gtk.Box(), "dok-ayrac"), False, False, 0)
+        self.duvar_btn = self._ikonlu_buton("resim", "Duvar Kağıdı", "dok-buton")
+        self.duvar_btn.connect("clicked", lambda *_: self.duvar_ac())
+        alt.pack_start(self.duvar_btn, False, False, 0)
         alt.pack_start(sinif(Gtk.Box(), "dok-ayrac"), False, False, 0)
         self.guncelle_btn = self._ikonlu_buton("yenile", "Güncellemeleri Kontrol Et", "dok-buton")
         self.guncelle_btn.connect("clicked", lambda *_: self.guncelleme_kontrol(sessiz=False))
@@ -595,10 +622,12 @@ class AnaPencere(Gtk.ApplicationWindow):
 
     def _sayfa(self, ad, yon=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT):
         self.yigin.set_visible_child_full(ad, yon)
-        acik = ad == "program"
-        self.program_btn.etiket.set_text("Derslere Dön" if acik else "Ders Programı")
-        ctx = self.program_btn.get_style_context()
-        (ctx.add_class if acik else ctx.remove_class)("aktif")
+        for sayfa, btn, metin in (("program", self.program_btn, "Ders Programı"),
+                                  ("duvar", self.duvar_btn, "Duvar Kağıdı")):
+            acik = ad == sayfa
+            btn.etiket.set_text("Derslere Dön" if acik else metin)
+            ctx = btn.get_style_context()
+            (ctx.add_class if acik else ctx.remove_class)("aktif")
 
     def _ikonlu_buton(self, ikon, metin, *siniflar):
         b = Gtk.Button()
@@ -1038,6 +1067,152 @@ class AnaPencere(Gtk.ApplicationWindow):
         return sonuc
 
     # ------------------------------------------------------------ ders programı
+    # ------------------------------------------------------------ duvar kağıdı
+    def _duvari_uygula(self, yol):
+        css = ""
+        if yol and os.path.isfile(yol):
+            # Yazılar okunaklı kalsın diye resmin üstüne koyu bir perde
+            css = ('window.ana { background-image: linear-gradient(180deg, rgba(6,6,9,0.50) 0%%, '
+                   'rgba(6,6,9,0.68) 55%%, rgba(6,6,9,0.86) 100%%), url("%s"); '
+                   'background-size: cover; background-position: center; '
+                   'background-repeat: no-repeat; }' % GLib.filename_to_uri(yol, None))
+        try:
+            self.duvar_css.load_from_data(css.encode("utf-8"))
+        except GLib.Error as hata:
+            print("Duvar kağıdı uygulanamadı:", hata.message, file=sys.stderr)
+
+    def duvar_ac(self):
+        if self.yigin.get_visible_child_name() == "duvar":
+            self.ana_sayfaya_don()  # ikinci basış: geri dön
+            return
+        self._duvar_doldur()
+        self.altbaslik.set_text("Ekranın arka planını seçin")
+        self._sayfa("duvar", Gtk.StackTransitionType.SLIDE_LEFT)
+
+    def _duvar_bolumleri(self):
+        bolumler = [("VARSAYILAN", [("Koyu (varsayılan)", "", None, "")])]
+        kaynakca = []
+        js = veri_dosyasi("duvar/fotograflar.json")
+        if js:
+            klasor = os.path.dirname(js)
+            with open(js, encoding="utf-8") as f:
+                liste = json.load(f)
+            for kat, baslik in (("turkiye", "TÜRKİYE'NİN GÜZELLİKLERİ"), ("ataturk", "ATATÜRK")):
+                ogeler = [(x["ad"], os.path.join(klasor, x["dosya"]),
+                           os.path.join(klasor, "kucuk", x["dosya"]),
+                           "%s — %s (%s)" % (x["ad"], x["yazar"], x["lisans"]))
+                          for x in liste if x["kategori"] == kat]
+                if ogeler:
+                    bolumler.append((baslik, ogeler))
+            kaynakca = ["%s: %s (%s)" % (x["ad"], x["yazar"], x["lisans"])
+                        for x in liste if "public domain" not in x["lisans"].lower()]
+            if any("public domain" in x["lisans"].lower() for x in liste):
+                kaynakca.append("Atatürk fotoğrafları: kamu malı")
+        kendi = [(os.path.splitext(os.path.basename(y))[0], y, y, y)
+                 for y in self.ayar.get("duvarlar", []) if os.path.isfile(y)]
+        bolumler.append(("EKLEDİKLERİNİZ", kendi + [None]))
+        return bolumler, kaynakca
+
+    def _duvar_doldur(self):
+        self._bosalt(self.duvar_kutu)
+        self.duvar_kutu.pack_start(
+            self._baslik_satiri(etiket("Duvar Kağıdı", "sayfa-baslik")), False, False, 0)
+        ic = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        ic.set_halign(Gtk.Align.CENTER)
+        secili = self.ayar.get("duvar", "")
+        bolumler, kaynakca = self._duvar_bolumleri()
+        for baslik, ogeler in bolumler:
+            ic.pack_start(etiket(baslik, "bolum", x=0), False, False, 4)
+            g = Gtk.Grid(row_spacing=10, column_spacing=10)
+            g.sutun = 5
+            for oge in ogeler:
+                self._ekle(g, self._duvar_karti(oge, secili))
+            ic.pack_start(g, False, False, 0)
+        if kaynakca:
+            k = etiket("Fotoğraflar Wikimedia Commons'tan alınmıştır.  " + "  ·  ".join(kaynakca),
+                       "ipucu", x=0)
+            k.set_line_wrap(True)
+            k.set_max_width_chars(150)
+            ic.pack_start(k, False, False, 10)
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw.add(ic)
+        self.duvar_kutu.pack_start(sw, True, True, 0)
+        self.duvar_kutu.show_all()
+
+    def _duvar_karti(self, oge, secili):
+        b = sinif(Gtk.Button(), "duvar-kart")
+        v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        kutu = Gtk.Box()
+        kutu.set_size_request(220, 124)
+        if oge is None:
+            sinif(kutu, "duvar-ekle")
+            kutu.set_center_widget(svg_ikon("ekle", "#a1a1aa", 28))
+            ad, tikla = "Resim Ekle", self._duvar_resim_ekle
+        else:
+            ad, yol, kucuk, ipucu = oge
+            if kucuk:
+                sinif(kutu, "duvar-resim")
+                try:
+                    pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(kucuk, 220, 124, True)
+                    kutu.set_center_widget(Gtk.Image.new_from_pixbuf(pb))
+                except GLib.Error:
+                    kutu.set_center_widget(svg_ikon("resim", "#a1a1aa", 28))
+            else:
+                sinif(kutu, "varsayilan-onizleme")
+            if yol == secili:
+                sinif(b, "secili")
+            if ipucu:
+                b.set_tooltip_text(ipucu)
+
+            def tikla(yol=yol):
+                self._duvar_sec(yol)
+        v.pack_start(kutu, False, False, 0)
+        l = etiket(ad, "duvar-ad")
+        l.set_ellipsize(Pango.EllipsizeMode.END)
+        l.set_max_width_chars(24)
+        v.pack_start(l, False, False, 0)
+        b.add(v)
+        b.connect("clicked", lambda *_: tikla())
+        return b
+
+    def _duvar_sec(self, yol):
+        self.ayar["duvar"] = yol
+        ayari_kaydet(self.ayar)
+        self._duvari_uygula(yol)
+        self._duvar_doldur()
+
+    def _duvar_resim_ekle(self):
+        d = Gtk.FileChooserDialog(title="Duvar kağıdı için resim seçin", transient_for=self,
+                                  modal=True, action=Gtk.FileChooserAction.OPEN)
+        d.add_button("İptal", Gtk.ResponseType.CANCEL)
+        d.add_button("Seç", Gtk.ResponseType.OK)
+        filtre = Gtk.FileFilter()
+        filtre.set_name("Resimler")
+        filtre.add_pixbuf_formats()
+        d.add_filter(filtre)
+        resimler = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+        d.set_current_folder(resimler or GLib.get_home_dir())
+        self.acik_diyalog += 1
+        cevap, yol = d.run(), d.get_filename()
+        d.destroy()
+        self.acik_diyalog -= 1
+        self._dokunuldu()
+        if cevap != Gtk.ResponseType.OK or not yol:
+            return
+        hedef_klasor = os.path.join(KULLANICI_KLASORU, "duvar")
+        os.makedirs(hedef_klasor, exist_ok=True)
+        hedef = os.path.join(hedef_klasor, os.path.basename(yol))
+        try:
+            if os.path.abspath(yol) != os.path.abspath(hedef):
+                shutil.copyfile(yol, hedef)
+        except OSError as hata:
+            self._mesaj("Resim kopyalanamadı:\n%s" % hata, Gtk.MessageType.ERROR)
+            return
+        if hedef not in self.ayar["duvarlar"]:
+            self.ayar["duvarlar"].append(hedef)
+        self._duvar_sec(hedef)
+
     def program_ac(self):
         if self.yigin.get_visible_child_name() == "program":
             self.ana_sayfaya_don()  # ikinci basış: geri dön
@@ -1155,6 +1330,7 @@ class AnaPencere(Gtk.ApplicationWindow):
         geri = self.onceki_sayfa if self.onceki_sayfa != "koruyucu" else "ana"
         self.altbaslik.set_text({"ana": "Erişmek istediğiniz dersi seçin",
                                  "ders": "Açmak istediğiniz uygulamaya dokunun",
+                                 "duvar": "Ekranın arka planını seçin",
                                  "program": "Bugün: " + GUNLER[datetime.datetime.now().weekday()]
                                  }.get(geri, ""))
         self._sayfa(geri, Gtk.StackTransitionType.SLIDE_RIGHT)

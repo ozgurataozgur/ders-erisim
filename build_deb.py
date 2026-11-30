@@ -33,6 +33,12 @@ DOSYALAR = [  # (kaynak, hedef, izin)
     (None, "etc/ders-erisim/guncelleme.json", 0o644),
 ]
 
+# Duvar kağıtları (src/duvar/** → /usr/share/ders-erisim/duvar/**)
+for _kok, _, _dosyalar in os.walk(os.path.join(SRC, "duvar")):
+    for _ad in sorted(_dosyalar):
+        _goreli = os.path.relpath(os.path.join(_kok, _ad), SRC).replace(os.sep, "/")
+        DOSYALAR.append((_goreli, "usr/share/ders-erisim/" + _goreli, 0o644))
+
 
 def guncelleme_ayari():
     adres = ("https://github.com/%s/releases/latest/download/surum.json" % GITHUB_REPO
