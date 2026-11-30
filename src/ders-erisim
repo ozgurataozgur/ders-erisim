@@ -30,7 +30,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib, Pango  # noqa: E402
 
 APP_ID = "tr.etap.DersErisim"
-SURUM = "1.3.0"
+SURUM = "1.4.0"
 PAYLASIM = "/usr/share/ders-erisim"
 BURASI = os.path.dirname(os.path.abspath(__file__))
 KULLANICI_KLASORU = os.path.join(GLib.get_user_config_dir(), "ders-erisim")
@@ -1072,10 +1072,14 @@ class AnaPencere(Gtk.ApplicationWindow):
         css = ""
         if yol and os.path.isfile(yol):
             # Yazılar okunaklı kalsın diye resmin üstüne koyu bir perde
-            css = ('window.ana { background-image: linear-gradient(180deg, rgba(6,6,9,0.50) 0%%, '
-                   'rgba(6,6,9,0.68) 55%%, rgba(6,6,9,0.86) 100%%), url("%s"); '
+            # Ders Erişim afişleri zaten koyu; onlara daha hafif perde
+            perde = ((0.25, 0.40, 0.65) if os.path.basename(yol).startswith("uygulama-")
+                     else (0.50, 0.68, 0.86))
+            css = ('window.ana { background-image: linear-gradient(180deg, rgba(6,6,9,%.2f) 0%%, '
+                   'rgba(6,6,9,%.2f) 55%%, rgba(6,6,9,%.2f) 100%%), url("%s"); '
                    'background-size: cover; background-position: center; '
-                   'background-repeat: no-repeat; }' % GLib.filename_to_uri(yol, None))
+                   'background-repeat: no-repeat; }'
+                   % (perde + (GLib.filename_to_uri(yol, None),)))
         try:
             self.duvar_css.load_from_data(css.encode("utf-8"))
         except GLib.Error as hata:
@@ -1097,7 +1101,8 @@ class AnaPencere(Gtk.ApplicationWindow):
             klasor = os.path.dirname(js)
             with open(js, encoding="utf-8") as f:
                 liste = json.load(f)
-            for kat, baslik in (("turkiye", "TÜRKİYE'NİN GÜZELLİKLERİ"), ("ataturk", "ATATÜRK")):
+            for kat, baslik in (("uygulama", "DERS ERİŞİM"),
+                                ("turkiye", "TÜRKİYE'NİN GÜZELLİKLERİ"), ("ataturk", "ATATÜRK")):
                 ogeler = [(x["ad"], os.path.join(klasor, x["dosya"]),
                            os.path.join(klasor, "kucuk", x["dosya"]),
                            "%s — %s (%s)" % (x["ad"], x["yazar"], x["lisans"]))
@@ -1105,7 +1110,8 @@ class AnaPencere(Gtk.ApplicationWindow):
                 if ogeler:
                     bolumler.append((baslik, ogeler))
             kaynakca = ["%s: %s (%s)" % (x["ad"], x["yazar"], x["lisans"])
-                        for x in liste if "public domain" not in x["lisans"].lower()]
+                        for x in liste if x["kategori"] != "uygulama"
+                        and "public domain" not in x["lisans"].lower()]
             if any("public domain" in x["lisans"].lower() for x in liste):
                 kaynakca.append("Atatürk fotoğrafları: kamu malı")
         kendi = [(os.path.splitext(os.path.basename(y))[0], y, y, y)
