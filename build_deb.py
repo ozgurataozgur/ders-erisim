@@ -29,6 +29,7 @@ DOSYALAR = [  # (kaynak, hedef, izin)
     ("ders-erisim.svg", "usr/share/icons/hicolor/scalable/apps/ders-erisim.svg", 0o644),
     ("ataturk.jpg", "usr/share/ders-erisim/ataturk.jpg", 0o644),
     ("guncelle", "usr/lib/ders-erisim/guncelle", 0o755),
+    ("kaldir", "usr/lib/ders-erisim/kaldir", 0o755),
     ("tr.etap.derserisim.policy", "usr/share/polkit-1/actions/tr.etap.derserisim.policy", 0o644),
     (None, "etc/ders-erisim/guncelleme.json", 0o644),
 ]

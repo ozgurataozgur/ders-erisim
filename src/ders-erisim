@@ -11,12 +11,14 @@ Ders Erişim — Pardus ETAP 23 akıllı tahtalar için ders başlatıcı.
 - Güncellemeleri uzaktaki adresten kendisi indirip kurar.
 """
 import datetime
+import hashlib
 import json
 import math
 import os
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -30,7 +32,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, Gio, GLib, Pango  # noqa: E402
 
 APP_ID = "tr.etap.DersErisim"
-SURUM = "1.4.0"
+SURUM = "1.5.0"
 PAYLASIM = "/usr/share/ders-erisim"
 BURASI = os.path.dirname(os.path.abspath(__file__))
 KULLANICI_KLASORU = os.path.join(GLib.get_user_config_dir(), "ders-erisim")
@@ -38,6 +40,10 @@ KULLANICI_AYAR = os.path.join(KULLANICI_KLASORU, "ayarlar.json")
 GUNCELLEME_AYARI = ["/etc/ders-erisim/guncelleme.json",
                     os.path.join(BURASI, "guncelleme.json")]
 GUNCELLEME_YARDIMCI = "/usr/lib/ders-erisim/guncelle"
+KALDIR_YARDIMCI = "/usr/lib/ders-erisim/kaldir"
+# Kaldırma şifresinin SHA-256 özeti (şifrenin kendisi kodda yok)
+KALDIR_SIFRE_OZETI = "fce47179ccc8c3fed86fd325652a4f61fdcb4f1ca43a9f6803762eca901b2f67"
+VARSAYILAN_DUVAR = "duvar/uygulama-program.jpg"
 GOOGLE_URL = "https://www.google.com"
 BOSTA_SANIYE = 180            # 3 dk dokunulmazsa Atatürk ekranı
 SOZ_DEGISIM_SANIYE = 12
@@ -92,6 +98,8 @@ IKONLAR = {
     "geri": '<path d="M15 5l-7 7 7 7"/>',
     "kalem": '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
     "ok": '<path d="M9 5l7 7-7 7"/>',
+    "cop": '<path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2l1-12M9 7V4.5h6V7"/>',
+    "kilit": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
     "resim": '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/>'
              '<path d="M21 16l-5-5-9 9"/>',
 }
@@ -342,6 +350,13 @@ def css_yukle(dersler):
     }
     window.ana .duvar-ad { font-size: 14px; font-weight: 600; color: #d4d4d8; }
 
+    button.kaldir-buton {
+        background-color: transparent; background-image: none; border: none; box-shadow: none;
+        padding: 6px 10px; border-radius: 10px; opacity: 0.55;
+    }
+    button.kaldir-buton label { font-size: 12px; color: #a1a1aa; }
+    button.kaldir-buton:hover { opacity: 1; background-color: rgba(239,68,68,0.15); }
+
     .kirmizi-cizgi { background-color: #e30a17; min-height: 4px; min-width: 90px; }
     window.ana .soz { font-family: serif; font-size: 40px; font-style: italic; color: #fafafa; }
     window.ana .soz-imza { font-size: 20px; font-weight: 800; letter-spacing: 4px; color: #f87171; }
@@ -520,7 +535,7 @@ class AnaPencere(Gtk.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(), self.duvar_css,
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
-        self._duvari_uygula(self.ayar.get("duvar", ""))
+        self._duvari_uygula(self._secili_duvar())
 
         # Her dokunuşu, düğmelerden önce yakala (bekleme sayacı + koruyucuyu kapatma)
         self._jest = Gtk.GestureMultiPress.new(self)
@@ -584,7 +599,13 @@ class AnaPencere(Gtk.ApplicationWindow):
         b = self._ikonlu_buton("kapat", "Uygulamayı Kapat", "dok-buton", "kapat")
         b.connect("clicked", lambda *_: self.uyg.quit())
         alt.pack_start(b, False, False, 0)
-        kok.pack_end(alt, False, False, 0)
+        alt_serit = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        alt_serit.set_center_widget(alt)
+        kaldir = self._ikonlu_buton("cop", "Uygulamayı Kaldır", "kaldir-buton")
+        kaldir.set_valign(Gtk.Align.END)
+        kaldir.connect("clicked", lambda *_: self.kaldir_sor())
+        alt_serit.pack_end(kaldir, False, False, 0)
+        kok.pack_end(alt_serit, False, False, 0)
 
         self._saniyelik()
         GLib.timeout_add_seconds(1, self._saniyelik)
@@ -1067,6 +1088,62 @@ class AnaPencere(Gtk.ApplicationWindow):
         return sonuc
 
     # ------------------------------------------------------------ ders programı
+    # ------------------------------------------------------------ kaldırma
+    def kaldir_sor(self):
+        d = Gtk.Dialog(title="Uygulamayı Kaldır", transient_for=self, modal=True)
+        d.add_button("İptal", Gtk.ResponseType.CANCEL)
+        d.add_button("Kaldır", Gtk.ResponseType.OK)
+        d.set_default_response(Gtk.ResponseType.OK)
+        alan = d.get_content_area()
+        alan.set_spacing(12)
+        for m in ("top", "bottom", "start", "end"):
+            getattr(alan, "set_margin_" + m)(20)
+        l = Gtk.Label()
+        l.set_markup('<span size="large"><b>Ders Erişim bu tahtadan tamamen kaldırılacak.</b></span>\n'
+                     'Devam etmek için yönetici şifresini girin.')
+        l.set_line_wrap(True)
+        alan.pack_start(l, False, False, 0)
+        giris = Gtk.Entry()
+        giris.set_visibility(False)
+        giris.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        giris.set_placeholder_text("Şifre")
+        giris.set_activates_default(True)
+        alan.pack_start(giris, False, False, 0)
+        d.show_all()
+        self.acik_diyalog += 1
+        cevap, sifre = d.run(), giris.get_text()
+        d.destroy()
+        self.acik_diyalog -= 1
+        self._dokunuldu()
+        if cevap != Gtk.ResponseType.OK:
+            return
+        if hashlib.sha256(sifre.encode("utf-8")).hexdigest() != KALDIR_SIFRE_OZETI:
+            self._mesaj("Şifre yanlış. Uygulama kaldırılmadı.", Gtk.MessageType.ERROR)
+            return
+        if not os.path.exists(KALDIR_YARDIMCI):
+            self._mesaj("Kaldırma aracı bulunamadı.", Gtk.MessageType.ERROR)
+            return
+        threading.Thread(target=self._kaldir_is, args=(sifre,), daemon=True).start()
+
+    def _kaldir_is(self, sifre):
+        try:
+            sonuc = subprocess.run(["pkexec", KALDIR_YARDIMCI], input=sifre + "\n",
+                                   text=True, capture_output=True, timeout=600)
+            kod = sonuc.returncode
+        except Exception:  # noqa: BLE001
+            kod = -1
+        GLib.idle_add(self._kaldir_bitti, kod)
+
+    def _kaldir_bitti(self, kod):
+        if kod == 0:
+            self._mesaj("Ders Erişim bu tahtadan kaldırıldı.")
+            self.uyg.quit()
+        else:
+            neden = {7: "şifre yanlış", 126: "yetki verilmedi", 127: "yetki verilmedi"}
+            self._mesaj("Uygulama kaldırılamadı (%s)." % neden.get(kod, "kod %d" % kod),
+                        Gtk.MessageType.ERROR)
+        return False
+
     # ------------------------------------------------------------ duvar kağıdı
     def _duvari_uygula(self, yol):
         css = ""
@@ -1094,7 +1171,7 @@ class AnaPencere(Gtk.ApplicationWindow):
         self._sayfa("duvar", Gtk.StackTransitionType.SLIDE_LEFT)
 
     def _duvar_bolumleri(self):
-        bolumler = [("VARSAYILAN", [("Koyu (varsayılan)", "", None, "")])]
+        bolumler = [("VARSAYILAN", [("Koyu", "", None, "")])]
         kaynakca = []
         js = veri_dosyasi("duvar/fotograflar.json")
         if js:
@@ -1125,7 +1202,7 @@ class AnaPencere(Gtk.ApplicationWindow):
             self._baslik_satiri(etiket("Duvar Kağıdı", "sayfa-baslik")), False, False, 0)
         ic = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         ic.set_halign(Gtk.Align.CENTER)
-        secili = self.ayar.get("duvar", "")
+        secili = self._secili_duvar()
         bolumler, kaynakca = self._duvar_bolumleri()
         for baslik, ogeler in bolumler:
             ic.pack_start(etiket(baslik, "bolum", x=0), False, False, 4)
@@ -1182,8 +1259,15 @@ class AnaPencere(Gtk.ApplicationWindow):
         b.connect("clicked", lambda *_: tikla())
         return b
 
+    def _secili_duvar(self):
+        # Öğretmen hiç seçmediyse "Ders programınız her an ekranda" afişi
+        if not self.ayar.get("duvar_secildi"):
+            return veri_dosyasi(VARSAYILAN_DUVAR) or ""
+        return self.ayar.get("duvar", "")
+
     def _duvar_sec(self, yol):
         self.ayar["duvar"] = yol
+        self.ayar["duvar_secildi"] = True
         ayari_kaydet(self.ayar)
         self._duvari_uygula(yol)
         self._duvar_doldur()

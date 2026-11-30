@@ -1,0 +1,31 @@
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
+"""
+Ders Erişim kaldırıcı (root olarak pkexec ile çalışır).
+
+Şifreyi standart girdiden okur; doğruysa paketi ayarlarıyla birlikte siler
+(otomatik başlatma dosyası da gider). Şifre olmadan uçbirimden çalıştırılsa
+bile hiçbir şey yapmaz.
+
+Çıkış kodları: 0 tamam, 2 root değil, 7 şifre yanlış, diğer: apt hatası.
+"""
+import hashlib
+import os
+import subprocess
+import sys
+
+SIFRE_OZETI = "fce47179ccc8c3fed86fd325652a4f61fdcb4f1ca43a9f6803762eca901b2f67"
+
+
+def main():
+    if os.geteuid() != 0:
+        return 2
+    sifre = sys.stdin.readline().rstrip("\n")
+    if hashlib.sha256(sifre.encode("utf-8")).hexdigest() != SIFRE_OZETI:
+        return 7
+    ortam = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
+    return subprocess.run(["apt-get", "purge", "-y", "ders-erisim"], env=ortam).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())
